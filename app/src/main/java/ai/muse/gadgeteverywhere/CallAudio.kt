@@ -38,6 +38,15 @@ object CallAudio {
     @Volatile var levelRms: Int = 0
         private set
     @Volatile var muted: Boolean = false
+    // Playback jitter buffer (Phase 9): network writes land in a queue,
+    // a dedicated urgent-audio thread feeds AudioTrack with blocking
+    // writes. Direct non-blocking writes from the network thread with a
+    // 100ms deadline dropped audio = crackly/breaking voice on TCL.
+    private val speakerQueue = LinkedBlockingQueue<ByteArray>(250) // ~5 s cap
+    @Volatile private var speakerThread: Thread? = null
+    @Volatile var underruns: Long = 0; private set
+    @Volatile var droppedFrames: Long = 0; private set
+    @Volatile var plcFrames: Long = 0; private set
 
     fun inputDevices(context: Context): JSONArray {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -128,12 +137,15 @@ object CallAudio {
             .put("capture_rate", chosenRate).put("output_rate", SAMPLE_RATE)
         val thread = Thread({ captureLoop(rec, chosenRate) }, "muse-call-mic")
         thread.isDaemon = true
+        thread.priority = Thread.MAX_PRIORITY
         captureThread = thread
         thread.start()
         return JSONObject(micInfo.toString())
     }
 
     private fun captureLoop(rec: AudioRecord, rate: Int) {
+        android.os.Process.setThreadPriority(
+            android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
         val frameSamplesIn = rate / 50 // 20 ms
         val buffer = ShortArray(frameSamplesIn)
         var previous = 0
@@ -222,33 +234,70 @@ object CallAudio {
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .build(),
             )
-            .setBufferSizeInBytes(maxOf(min, SAMPLE_RATE)) // ~0.5 s
+            .setBufferSizeInBytes(maxOf(min, SAMPLE_RATE * 2)) // ~1 s hardware buffer
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = created
+        speakerQueue.clear(); underruns = 0; droppedFrames = 0; plcFrames = 0
         created.play()
+        val thread = Thread({ speakerLoop(created) }, "muse-call-speaker")
+        thread.isDaemon = true
+        thread.priority = Thread.MAX_PRIORITY
+        speakerThread = thread
+        thread.start()
     }
 
-    fun writeSpeaker(pcm: ByteArray): Int {
-        val current = track ?: return 0
-        var written = 0
-        val deadline = System.currentTimeMillis() + 100
-        while (written < pcm.size && System.currentTimeMillis() < deadline) {
-            val n = try {
-                current.write(pcm, written, pcm.size - written, AudioTrack.WRITE_NON_BLOCKING)
-            } catch (_: Exception) {
-                return written
+    private fun speakerLoop(track: AudioTrack) {
+        android.os.Process.setThreadPriority(
+            android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+        var primed = false
+        while (this.track === track) {
+            // Prime ~160ms before first write so jitter doesn't starve
+            // the track; re-prime after any underrun (PLC silence).
+            if (!primed) {
+                var waited = 0
+                while (speakerQueue.size < 8 && this.track === track && waited < 400) {
+                    Thread.sleep(10); waited += 10
+                }
+                primed = true
             }
-            if (n <= 0) {
-                try { Thread.sleep(2) } catch (_: Exception) { break }
-            } else {
+            val frame = speakerQueue.poll(60, TimeUnit.MILLISECONDS)
+            if (frame == null) {
+                if (this.track === track) {
+                    underruns++; plcFrames++
+                    val silence = ByteArray(FRAME_SAMPLES * 2)
+                    try { track.write(silence, 0, silence.size) } catch (_: Exception) {}
+                    primed = false
+                }
+                continue
+            }
+            var written = 0
+            while (written < frame.size && this.track === track) {
+                val n = try { track.write(frame, written, frame.size - written) }
+                        catch (_: Exception) { -1 }
+                if (n <= 0) break
                 written += n
             }
         }
-        return written
+    }
+
+    fun speakerStats(): JSONObject = JSONObject()
+        .put("underruns", underruns).put("plc_frames", plcFrames)
+        .put("dropped_frames", droppedFrames)
+        .put("queued_frames", speakerQueue.size)
+
+    /** Enqueue only; never blocks/drops on the network thread. */
+    fun writeSpeaker(pcm: ByteArray): Int {
+        if (track == null) return 0
+        if (!speakerQueue.offer(pcm.copyOf())) {
+            speakerQueue.poll(); droppedFrames++ // drop oldest, stay realtime
+            speakerQueue.offer(pcm.copyOf())
+        }
+        return pcm.size
     }
 
     fun flushSpeaker(): Int {
+        speakerQueue.clear()
         val current = track ?: return 0
         return try {
             current.pause(); current.flush(); current.play()
@@ -261,6 +310,8 @@ object CallAudio {
     fun stopSpeaker(context: Context? = null) {
         val current = track
         track = null
+        speakerThread = null
+        speakerQueue.clear()
         try { current?.stop() } catch (_: Exception) {}
         try { current?.release() } catch (_: Exception) {}
         if (context != null && Build.VERSION.SDK_INT >= 26) {

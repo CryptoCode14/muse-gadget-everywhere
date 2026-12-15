@@ -32,6 +32,11 @@ object AvatarRenderer {
 
     fun push(unit: ByteArray) { unitQueue.offer(unit) }
 
+    /** End-of-call teardown: drop queued units + decoder so no frozen
+     *  last frame survives (Phase 9 field bug). */
+    @Synchronized
+    fun clear() { unitQueue.clear(); detach() }
+
     @Synchronized
     fun attach(surfaceTexture: SurfaceTexture) {
         detach()

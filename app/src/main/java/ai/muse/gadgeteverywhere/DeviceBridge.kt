@@ -90,6 +90,8 @@ class DeviceBridge(context: Context) {
     fun callSpeakerFlush(): Int = CallAudio.flushSpeaker()
     fun callSpeakerStop() = CallAudio.stopSpeaker(app)
     fun callVideoUnit(unit: ByteArray) = CallActivity.pushVideoUnit(unit)
+    fun callVideoStop() { AvatarRenderer.clear(); AvatarPip.hide(app) }
+    fun callSpeakerStats(): String = CallAudio.speakerStats().toString()
     fun callScreen(video: Boolean) = CallActivity.start(app, autoStart = false, video = video)
     fun callPip(enabled: Boolean): Boolean =
         if (enabled) AvatarPip.show(app) else { AvatarPip.hide(app); true }

@@ -199,8 +199,14 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
                 val payload = result.optJSONObject("payload")
                 if (payload != null) {
                     val state = payload.optString("state")
-                    val nowLive = state in setOf("active", "connected", "in_call", "connecting", "starting")
-                    if (nowLive != live) { live = nowLive; updateButtons() }
+                    val nowLive = state in setOf("active", "connected", "in_call", "connecting", "starting", "live")
+                    if (nowLive != live) {
+                        live = nowLive; updateButtons()
+                        if (!live) { // clean idle: no frozen avatar frame
+                            AvatarRenderer.clear(); AvatarPip.hide(this@CallActivity)
+                            texture.visibility = android.view.View.INVISIBLE
+                        } else texture.visibility = android.view.View.VISIBLE
+                    }
                 }
                 if (payload != null && !CallAudio.muted) {
                     status.text = friendlyState(payload.optString("state"), payload.optString("detail"))
@@ -212,7 +218,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun friendlyState(state: String, detail: String): String = when (state) {
-        "active", "connected", "in_call" -> getString(R.string.call_listening)
+        "active", "connected", "in_call", "live" -> getString(R.string.call_listening)
         "connecting", "starting" -> getString(R.string.call_connecting)
         "idle", "stopped", "" -> getString(R.string.call_idle)
         "error", "failed" -> getString(R.string.call_error, detail)

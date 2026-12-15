@@ -45,6 +45,33 @@ class TvRemote(private val context: Context) {
     @Volatile private var sleepTimerAtMs: Long = 0
     private var sleepRunnable: Runnable? = null
     @Volatile private var timerAtMs: Long = 0
+    private var volumeFade: Runnable? = null
+
+    /** Smooth ramp to [targetRaw], one raw step per 60ms (Phase 9:
+     *  abrupt jumps replaced with fades, mute included). Cancels any
+     *  fade already running. */
+    private fun fadeVolumeTo(targetRaw: Int, thenMute: Boolean = false) {
+        volumeFade?.let { handler.removeCallbacks(it) }
+        val step = object : Runnable {
+            override fun run() {
+                val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (cur == targetRaw) {
+                    if (thenMute && Build.VERSION.SDK_INT >= 23) {
+                        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                            AudioManager.ADJUST_MUTE, 0)
+                    }
+                    volumeFade = null; return
+                }
+                val next = if (targetRaw > cur) cur + 1 else cur - 1
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, next,
+                    AudioManager.FLAG_SHOW_UI)
+                volumeFade = this
+                handler.postDelayed(this, 60)
+            }
+        }
+        volumeFade = step
+        handler.post(step)
+    }
     private var timerRunnable: Runnable? = null
 
     private fun result(status: String, vararg pairs: Pair<String, Any?>): JSONObject {
@@ -80,19 +107,18 @@ class TvRemote(private val context: Context) {
                 val level = params.getInt("level").coerceIn(0, 100)
                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val raw = Math.round(level * max / 100.0).toInt().coerceIn(0, max)
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, raw, AudioManager.FLAG_SHOW_UI)
+                if (params.optBoolean("instant", false)) {
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, raw, AudioManager.FLAG_SHOW_UI)
+                } else fadeVolumeTo(raw)
             }
-            "mute", "unmute" -> {
+            "mute" -> fadeVolumeTo(0, thenMute = true)
+            "unmute" -> {
                 if (Build.VERSION.SDK_INT >= 23) {
-                    audio.adjustStreamVolume(
-                        AudioManager.STREAM_MUSIC,
-                        if (action == "mute") AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
-                        AudioManager.FLAG_SHOW_UI,
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    audio.setStreamMute(AudioManager.STREAM_MUSIC, action == "mute")
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_UNMUTE, 0)
                 }
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                fadeVolumeTo((max * 0.3).toInt().coerceAtLeast(1))
             }
             else -> throw IllegalArgumentException("unknown volume action: $action")
         }

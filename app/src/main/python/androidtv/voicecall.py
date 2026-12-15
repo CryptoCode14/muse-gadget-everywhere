@@ -42,6 +42,7 @@ def _snapshot(bridge=None):
             mic = json.loads(str(bridge.callMicInfo()))
             snap["mic"] = mic
             snap["level_rms"] = mic.get("level_rms", 0)
+            snap["audio"] = json.loads(str(bridge.callSpeakerStats()))
         except Exception:
             pass
     return snap
@@ -209,6 +210,10 @@ def _thread_main(bridge, params):
             pass
         try:
             bridge.callSpeakerStop()
+        except Exception:
+            pass
+        try:
+            bridge.callVideoStop()
         except Exception:
             pass
         with _lock:
