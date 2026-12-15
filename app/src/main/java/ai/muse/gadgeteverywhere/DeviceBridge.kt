@@ -140,7 +140,7 @@ class DeviceBridge(context: Context) {
             else -> onMain { dispatch(command, params) }
         }
         JSONObject().put("ok", true).put("payload", payload).toString()
-    } catch (exc: Exception) {
+    } catch (exc: Throwable) {
         val cause = exc.cause ?: exc
         val detail = if (cause is IllegalArgumentException || cause is IllegalStateException) cause.message else cause.javaClass.simpleName
         JSONObject().put("ok", false).put("error", detail ?: "native command failed").toString()

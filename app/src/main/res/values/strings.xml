@@ -237,7 +237,7 @@
     <string name="setup_mic_listening">Listening on %1$s at %2$d Hz — talk now.</string>
     <string name="setup_remote_help">Remote check: use the d-pad to move focus — the focused button grows with a blue ring. Back returns to the previous step.</string>
     <string name="setup_wake_title">Wake phrase</string>
-    <string name="setup_wake_help">Say this phrase to start a call hands-free. “Hey Muse” works with the built-in detector; a custom phrase needs a trained model (docs/WAKE-PHRASE.md).</string>
+    <string name="setup_wake_help">Say this phrase to start a call hands-free. “Hey Muse” works with the built-in detector; a custom phrase needs a trained model first.</string>
     <string name="setup_wake_phrase">Wake phrase</string>
     <string name="setup_wake_enable">Listen for the wake phrase</string>
     <string name="setup_wake_note">Off by default. When on, a visible indicator shows while listening, and audio is only checked on this TV for the phrase.</string>

@@ -89,6 +89,8 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         root.addView(avatarBox)
         levelBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.line))
             layoutParams = LinearLayout.LayoutParams(dp(420), dp(10)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 topMargin = dp(14)
@@ -120,9 +122,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         root.addView(Ui.actions(this, start, muteButton, end))
         start.requestFocus()
         setContentView(root)
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
-        }
+        // Mic permission is requested on Start, not on open.
         if (intent.getBooleanExtra("auto_start", false)) beginCall()
         pollStatus()
     }
@@ -256,6 +256,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         if (current === this) current = null
         stopCodec()
         super.onDestroy()
