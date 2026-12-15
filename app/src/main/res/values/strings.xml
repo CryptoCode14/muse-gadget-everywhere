@@ -258,6 +258,9 @@
     <string name="call_unmute">Unmute</string>
     <string name="call_avatar_waiting">Avatar appears here during a video call</string>
     <string name="home_talk">Talk to Muse</string>
+    <string name="home_live_call">Live call</string>
+    <string name="home_voice_message">Voice message</string>
+    <string name="home_talk_ready">Just talk — say Hey Muse, or pick a mode.</string>
     <string name="home_voice_help">Voice first — say it, Muse does it on this TV.</string>
     <string name="home_examples">"Turn the volume to 30" · "Open Netflix and play my show" · "Switch to HDMI 1" · "Set a 10 minute timer" · "What app is in front?"</string>
     <string name="call_pip">Corner view</string>

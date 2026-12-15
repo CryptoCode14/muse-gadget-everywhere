@@ -73,8 +73,11 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         // Resize to the decoded format's true aspect when it arrives:
         // fit-center portrait, never stretched into a square box.
-        AvatarRenderer.onFormat = { _, _ ->
-            runOnUiThread { avatarBox.layoutParams = avatarParams() }
+        AvatarRenderer.onFormat = { w, h ->
+            runOnUiThread {
+                avatarBox.layoutParams = avatarParams()
+                texture.post { AvatarCrop.apply(texture, w, h) }
+            }
         }
         avatarBox.addView(Ui.bodyText(this, 15f).apply {
             text = getString(R.string.call_avatar_waiting)
@@ -238,8 +241,13 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     // ---- avatar H.264 (AvatarRenderer owns codec + queue) -------------
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         if (!AvatarPip.isShowing) AvatarRenderer.attach(surface)
+        texture.post { AvatarCrop.apply(texture,
+            AvatarRenderer.sourceWidth, AvatarRenderer.sourceHeight) }
     }
-    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        texture.post { AvatarCrop.apply(texture,
+            AvatarRenderer.sourceWidth, AvatarRenderer.sourceHeight) }
+    }
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
         if (!AvatarPip.isShowing) AvatarRenderer.detach()
         return true

@@ -210,9 +210,22 @@ class ControlActivity : Activity() {
             it.gravity = Gravity.CENTER_HORIZONTAL
             it.setPadding(0, dp(6), 0, dp(10)); content.addView(it)
         }
-        content.addView(action(R.string.home_talk, true, false) {
-            CallActivity.start(this, autoStart = true)
+        // Talk-ready on open (Phase 12): service auto-starts when paired,
+        // avatar home, just talk. Mode choice: live call vs voice message.
+        if (GadgetService.lastState in listOf("stopped", "error") &&
+            Startup.missingPermissions(this, Startup.NOTIFICATION_PERMISSIONS).isEmpty()) {
+            GadgetService.start(this)
+        }
+        content.addView(Ui.bodyText(this, 15f).apply {
+            text = getString(R.string.home_talk_ready)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(2), 0, dp(8))
         })
+        content.addView(Ui.actions(this,
+            action(R.string.home_live_call, true, false) {
+                CallActivity.start(this, autoStart = true) },
+            action(R.string.home_voice_message, false, false) {
+                run("voice.listen") }))
         serviceButton = action(R.string.probe_start_service, false, false) {
             if (GadgetService.lastState in listOf("stopped", "error")) {
                 val missing = Startup.missingPermissions(this, Startup.NOTIFICATION_PERMISSIONS)

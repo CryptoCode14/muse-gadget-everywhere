@@ -281,10 +281,18 @@ object CallAudio {
         }
     }
 
-    fun speakerStats(): JSONObject = JSONObject()
+    fun speakerStats(): JSONObject {
+        // Jitter prime (~160 ms) + queued 20 ms frames = audio lag the
+        // avatar mouth must be delayed by (AvSync).
+        AvSync.audioPipelineMs = 160L + speakerQueue.size * 20L
+        return JSONObject()
         .put("underruns", underruns).put("plc_frames", plcFrames)
         .put("dropped_frames", droppedFrames)
         .put("queued_frames", speakerQueue.size)
+        .put("audio_pipeline_ms", AvSync.audioPipelineMs)
+        .put("av_compensation_ms", AvSync.compensationMs())
+        .put("av_perceived_offset_ms", AvSync.perceivedOffsetMs())
+    }
 
     /** Enqueue only; never blocks/drops on the network thread. */
     fun writeSpeaker(pcm: ByteArray): Int {

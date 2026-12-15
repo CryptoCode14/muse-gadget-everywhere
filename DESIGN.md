@@ -243,3 +243,24 @@ indicator overlay whenever the mic is on; detector status is honest
 QA: TCL panel profile (1080p, panel density), overlap/touching +
 focus-traversal automated checks, every screen screenshot-reviewed;
 emulator-only QA is not proof.
+
+## v3 persistent avatar (Phase 12, Westin Dec 15)
+
+Field verdict tv.7: spacing/text/buttons pristine. Avatar rules now law:
+
+1. **Talk-ready on open.** Home is the avatar chilling like the Muse iOS
+   app; service auto-starts when paired; just talk (Hey Muse) or pick
+   Live call / Voice message. No start-service/start-call click-through.
+2. **Persistent presence.** HOME (full, in-app) -> CORNER (over other
+   apps while talking) -> HIDDEN (idle fade) -> wake brings him back.
+   Corner (TL/TR/BL/BR) and size (96-260dp) are settings
+   (`avatar_corner`, `avatar_corner_size_dp`); overscan-safe 28dp margin;
+   overlay is non-focusable, never steals dpad, never overlaps controls
+   as an empty hollow circle: PiP only appears with live frames flowing
+   and fades in/out (300ms).
+3. **Crop, never stretch.** Portrait source into circle = center-crop
+   transform (`AvatarCrop`, head/shoulders focus 35%), aspect preserved
+   exactly. A stretched face is a release-blocking bug, unit-tested.
+4. **A/V sync.** Audio jitter lag is measured (`audio_pipeline_ms`);
+   video release is delayed by the difference (`AvSync`, clamped
+   240ms); perceived offset reported in call status, target <80ms.

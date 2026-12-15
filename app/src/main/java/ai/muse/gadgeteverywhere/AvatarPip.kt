@@ -29,6 +29,10 @@ object AvatarRenderer {
     @Volatile var sourceWidth = 448; private set
     @Volatile var sourceHeight = 768; private set
     var onFormat: ((Int, Int) -> Unit)? = null
+    /** Last decoded frame time; PiP never shows a hollow empty circle. */
+    @Volatile var lastFrameMs: Long = 0; private set
+    val hasLiveFrame: Boolean
+        get() = System.currentTimeMillis() - lastFrameMs < 3000
 
     fun push(unit: ByteArray) { unitQueue.offer(unit) }
 
@@ -76,6 +80,11 @@ object AvatarRenderer {
                 }
                 var out = codec.dequeueOutputBuffer(info, 10_000)
                 while (out >= 0) {
+                    // A/V sync: audio lags through its jitter queue, so
+                    // hold the mouth back by the measured difference.
+                    val delay = AvSync.compensationMs()
+                    if (delay > 0) Thread.sleep(delay.coerceAtMost(120))
+                    lastFrameMs = System.currentTimeMillis()
                     codec.releaseOutputBuffer(out, true)
                     out = codec.dequeueOutputBuffer(info, 0)
                 }
@@ -102,23 +111,30 @@ object AvatarPip {
 
     fun show(context: Context): Boolean {
         if (view != null) return true
+        // Never a hollow empty circle over other apps/controls: only
+        // appear once real avatar frames are flowing.
+        if (!AvatarRenderer.hasLiveFrame) return false
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) return false
         val app = context.applicationContext
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val heightDp = 168 // circular PiP (DESIGN.md v2), portrait source center-crops in circle
-        val widthDp = 168
-        val texture = TextureView(app).apply {
-            layoutParams = FrameLayout.LayoutParams(-1, -1)
-            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) =
+        val config = AppSettings.read(app)
+        val sizeDp = config.optInt("avatar_corner_size_dp", 168).coerceIn(96, 260)
+        val heightDp = sizeDp // circular PiP, portrait center-crop (AvatarCrop)
+        val widthDp = sizeDp
+        val texture = TextureView(app)
+        texture.layoutParams = FrameLayout.LayoutParams(-1, -1)
+        texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
                     AvatarRenderer.attach(s)
+                    texture.post { AvatarCrop.apply(texture, AvatarRenderer.sourceWidth,
+                        AvatarRenderer.sourceHeight) }
+                }
                 override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) {}
                 override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
                     AvatarRenderer.detach(); return true
                 }
                 override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
             }
-        }
         val box = FrameLayout(app).apply {
             background = Ui.ringDrawable(app, R.color.accent)
             Ui.run { circularClip() }
@@ -134,11 +150,22 @@ object AvatarPip {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.END
-            x = app.dp(24); y = app.dp(24)
+            val corner = AppSettings.read(app).optString("avatar_corner", "bottom_right")
+            gravity = when (corner) {
+                "top_left" -> Gravity.TOP or Gravity.START
+                "top_right" -> Gravity.TOP or Gravity.END
+                "bottom_left" -> Gravity.BOTTOM or Gravity.START
+                else -> Gravity.BOTTOM or Gravity.END
+            }
+            // Overscan-safe margin; never over in-app controls (overlay
+            // is non-focusable, dpad stays with the app underneath).
+            x = app.dp(28); y = app.dp(28)
         }
         return try {
-            wm.addView(box, params); view = box; true
+            box.alpha = 0f
+            wm.addView(box, params); view = box
+            box.animate().alpha(1f).setDuration(300).start()
+            true
         } catch (_: Exception) { false }
     }
 
