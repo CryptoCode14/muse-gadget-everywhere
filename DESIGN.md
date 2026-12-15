@@ -264,3 +264,12 @@ Field verdict tv.7: spacing/text/buttons pristine. Avatar rules now law:
 4. **A/V sync.** Audio jitter lag is measured (`audio_pipeline_ms`);
    video release is delayed by the difference (`AvSync`, clamped
    240ms); perceived offset reported in call status, target <80ms.
+
+## v4 consolidation (Round 1, Dec 15)
+One token source in `Ui.kt`: spacing 4/8/12/16/24/40, button 44dp/14sp,
+caption floor 13sp (nothing user-facing below), section 15sp, row gap
+12dp, focus scale 1.04/140ms decelerate, page enter fade+10dp rise
+180ms. Reduced-motion (animator scale 0) = instant states. Shared
+components: `chip` (dot+label pill), `stateCard` (empty/loading/error
+with recovery action), `choiceRow` (label · value ›), `focusLift`
+(translationZ only), `enter`. No raw-px padding, no per-screen sizes.

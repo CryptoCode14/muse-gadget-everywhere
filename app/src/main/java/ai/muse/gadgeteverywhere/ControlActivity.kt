@@ -164,6 +164,7 @@ class ControlActivity : Activity() {
             button.setTextColor(color); button.compoundDrawableTintList = ColorStateList.valueOf(color)
         }
         when (page) { 0 -> home(); 1 -> display(); 2 -> media(); 3 -> scenes(); 4 -> device() }
+        Ui.run { content.enter() }
         if (page != 0) resultArea()
         updateConnection()
         scroll.post { scroll.scrollTo(0, 0) }

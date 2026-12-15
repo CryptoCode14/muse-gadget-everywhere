@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.Switch
 import android.widget.Toast
 import org.json.JSONObject
+import ai.muse.gadgeteverywhere.Ui.dp
 
 class SettingsActivity : Activity() {
     override fun onCreate(state: Bundle?) {
@@ -23,7 +24,7 @@ class SettingsActivity : Activity() {
             val panel = android.widget.LinearLayout(this).apply { Ui.run { noClip() };
                 orientation = android.widget.LinearLayout.VERTICAL
                 visibility = android.view.View.GONE
-                setPadding(0, 8, 0, 20)
+                setPadding(0, with(this@SettingsActivity) { dp(8) }, 0, with(this@SettingsActivity) { dp(20) })
                 addView(Ui.bodyText(this@SettingsActivity, 15f).apply { text = getString(help) })
             }
             content.addView(Ui.secondaryButton(this, getString(label)).apply {
@@ -37,7 +38,7 @@ class SettingsActivity : Activity() {
             group = panel
         }
         fun field(key: String, label: Int, secret: Boolean = false) {
-            val labelView = Ui.bodyText(this, 14f).apply { text = getString(label); setPadding(0, 20, 0, 0) }
+            val labelView = Ui.bodyText(this, 14f).apply { text = getString(label); setPadding(0, with(this@SettingsActivity) { dp(20) }, 0, 0) }
             group.addView(labelView)
             val edit = Ui.field(this, getString(label)).apply {
                 id = android.view.View.generateViewId()
@@ -61,7 +62,7 @@ class SettingsActivity : Activity() {
                 text = getString(label)
                 setTextColor(getColor(R.color.ink))
                 isChecked = config.optBoolean(key, false)
-                setPadding(0, 18, 0, 18)
+                setPadding(0, with(this@SettingsActivity) { dp(14) }, 0, with(this@SettingsActivity) { dp(14) })
             }
             toggles[key] = control
             group.addView(control)

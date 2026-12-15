@@ -34,6 +34,97 @@ object Ui {
     const val CARD_RADIUS_DP = 16
     const val NAV_RADIUS_DP = 12
 
+    // DESIGN.md v4 tokens (Round 1 consolidation): one source for
+    // spacing/type/motion so screens cannot drift apart again.
+    const val SPACE_XS = 4; const val SPACE_S = 8; const val SPACE_M = 12
+    const val SPACE_L = 16; const val SPACE_XL = 24; const val SPACE_XXL = 40
+    const val BUTTON_MIN_HEIGHT_DP = 44
+    const val ROW_GAP_DP = 12
+    const val TYPE_CAPTION_SP = 13f   // TV floor, never below
+    const val TYPE_BODY_SP = 15f
+    const val TYPE_BUTTON_SP = 14f
+    const val TYPE_SECTION_SP = 15f
+    const val MOTION_FOCUS_MS = 140L
+    const val MOTION_PAGE_MS = 180L
+    const val FOCUS_SCALE = 1.04f
+
+    /** Respect animator-off / reduced-motion: instant state, no scale. */
+    fun motionEnabled(context: Context): Boolean = try {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    } catch (_: Exception) { true }
+
+    /** Shared focus treatment. translationZ only — focus NEVER
+     *  reorders views (Phase 8 law). */
+    fun View.focusLift(scale: Float = FOCUS_SCALE) {
+        setOnFocusChangeListener { view, focused ->
+            val target = if (focused) scale else 1f
+            if (motionEnabled(view.context)) {
+                view.animate().scaleX(target).scaleY(target)
+                    .setDuration(MOTION_FOCUS_MS)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            } else { view.scaleX = target; view.scaleY = target }
+            view.translationZ = if (focused) view.context.dp(6).toFloat() else 0f
+            view.alpha = if (view.isEnabled) 1f else 0.45f
+        }
+    }
+
+    /** Page/content enter: short fade+rise, reduced-motion safe. */
+    fun View.enter() {
+        if (!motionEnabled(context)) { alpha = 1f; translationY = 0f; return }
+        alpha = 0f; translationY = context.dp(10).toFloat()
+        animate().alpha(1f).translationY(0f).setDuration(MOTION_PAGE_MS)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    /** Pill status chip: dot + label, one component everywhere. */
+    fun chip(context: Context, label: String, toneRes: Int): LinearLayout =
+        LinearLayout(context).apply { noClip()
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.chip)
+            setPadding(context.dp(SPACE_M), context.dp(SPACE_XS),
+                context.dp(SPACE_M), context.dp(SPACE_XS))
+            addView(dot(context, context.brand(toneRes)))
+            addView(TextView(context).apply {
+                text = label; textSize = TYPE_CAPTION_SP
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(context.brand(R.color.ink))
+            })
+        }
+
+    /** Designed empty/loading/error state: title, plain help, optional
+     *  recovery action. Never a blank screen or dead end. */
+    fun stateCard(context: Context, title: String, help: String,
+                  actionLabel: String? = null, onAction: (() -> Unit)? = null): LinearLayout =
+        card(context).apply {
+            addView(TextView(context).apply {
+                text = title; textSize = TYPE_SECTION_SP
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(context.brand(R.color.ink)); accessibilityHeadingCompat()
+            })
+            addView(bodyText(context).apply {
+                text = help; setTextColor(context.brand(R.color.ink_dim))
+                setPadding(0, context.dp(SPACE_XS), 0, 0)
+            })
+            if (actionLabel != null && onAction != null) {
+                addView(primaryButton(context, actionLabel).apply {
+                    setOnClickListener { onAction() }
+                })
+            }
+        }
+
+    /** Label + value + chevron row for consolidated settings. */
+    fun choiceRow(context: Context, label: String, value: String,
+                  onClick: () -> Unit): Button =
+        secondaryButton(context, "$label   ·   $value   ›").apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            contentDescription = "$label, currently $value. Activate to change."
+            setOnClickListener { onClick() }
+        }
+
     /** Clip [view] (background, ripple, elevation shadow) to the exact
      *  rounded rect its drawable draws. Without this the elevation
      *  shadow and ripple use the square view bounds. */
@@ -77,9 +168,8 @@ object Ui {
     }
 
     fun card(context: Context): LinearLayout {
-        return LinearLayout(context).apply { noClip();
+        return LinearLayout(context).apply { noClip()
             orientation = LinearLayout.VERTICAL
-            noClip()
             setBackgroundResource(R.drawable.card)
             val pad = context.dp(16)
             setPadding(pad, context.dp(12), pad, context.dp(12))
@@ -107,10 +197,10 @@ object Ui {
     fun sectionTitle(context: Context, text: String): TextView {
         return TextView(context).apply {
             this.text = text
-            textSize = 14f
+            textSize = TYPE_SECTION_SP
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(context.brand(R.color.ink))
-            setPadding(0, context.dp(16), 0, context.dp(6))
+            setPadding(0, context.dp(SPACE_L), 0, context.dp(SPACE_S))
             accessibilityHeadingCompat()
         }
     }
@@ -118,10 +208,10 @@ object Ui {
     private fun buttonBase(context: Context, text: String, primary: Boolean): Button {
         return Button(context).apply {
             this.text = text
-            textSize = 13.5f
+            textSize = TYPE_BUTTON_SP
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             isAllCaps = false
-            minHeight = context.dp(42)
+            minHeight = context.dp(BUTTON_MIN_HEIGHT_DP)
             minimumWidth = 0
             val padH = context.dp(14)
             setPadding(padH, 0, padH, 0)
@@ -137,17 +227,7 @@ object Ui {
             roundedClip(BUTTON_RADIUS_DP)
             maxLines = 2
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
-            setOnFocusChangeListener { view, focused ->
-                view.animate().scaleX(if (focused) 1.03f else 1f)
-                    .scaleY(if (focused) 1.03f else 1f).setDuration(120).start()
-                // NEVER bringToFront() here: in a LinearLayout it moves
-                // the child to the end, so dpad focus visibly swaps
-                // button positions and strands top items (Phase 8 field
-                // bug). translationZ lifts draw order only, layout and
-                // child order stay static. DESIGN.md: focus never
-                // reorders views.
-                view.translationZ = if (focused) context.dp(6).toFloat() else 0f
-            }
+            focusLift() // translationZ only; focus never reorders (Phase 8)
         }
     }
 
@@ -164,27 +244,22 @@ object Ui {
     fun field(context: Context, label: String, multiline: Boolean = false): EditText = EditText(context).apply {
         contentDescription = label
         hint = label
-        textSize = 14f
+        textSize = TYPE_BUTTON_SP
         setTextColor(context.brand(R.color.ink))
         setHintTextColor(context.brand(R.color.ink_dim))
         setBackgroundResource(R.drawable.btn_secondary)
         stateListAnimator = null
         roundedClip(BUTTON_RADIUS_DP)
-        minHeight = context.dp(42)
-        setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
+        minHeight = context.dp(BUTTON_MIN_HEIGHT_DP)
+        setPadding(context.dp(SPACE_M), context.dp(10), context.dp(SPACE_M), context.dp(10))
         isSingleLine = !multiline
         if (multiline) { minLines = 2; maxLines = 5; gravity = Gravity.TOP }
-        setOnFocusChangeListener { view, focused ->
-            view.animate().scaleX(if (focused) 1.02f else 1f)
-                .scaleY(if (focused) 1.02f else 1f).setDuration(120).start()
-            view.translationZ = if (focused) context.dp(6).toFloat() else 0f
-        }
+        focusLift(1.02f)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
     }
 
     /** Narrow windows and enlarged text stack actions instead of clipping labels. */
-    fun actions(context: Context, vararg buttons: Button): LinearLayout = LinearLayout(context).apply { noClip();
-        noClip()
+    fun actions(context: Context, vararg buttons: Button): LinearLayout = LinearLayout(context).apply { noClip()
         val largest = buttons.maxOfOrNull { it.paint.measureText(it.text.toString()) + context.dp(32) } ?: 0f
         val needed = largest * buttons.size + context.dp(12 * (buttons.size - 1))
         val horizontal = needed <= context.dp(context.resources.configuration.screenWidthDp - 80) &&
@@ -193,7 +268,7 @@ object Ui {
         buttons.forEachIndexed { index, button ->
             button.layoutParams = LinearLayout.LayoutParams(if (horizontal) 0 else -1, -2, if (horizontal) 1f else 0f).apply {
                 topMargin = context.dp(8)
-                if (horizontal && index > 0) marginStart = context.dp(12)
+                if (horizontal && index > 0) marginStart = context.dp(ROW_GAP_DP)
             }
             addView(button)
         }
@@ -232,7 +307,7 @@ object Ui {
         tone: Int? = null,
     ): Pair<LinearLayout, TextView> {
         lateinit var valueView: TextView
-        val row = LinearLayout(context).apply { noClip();
+        val row = LinearLayout(context).apply { noClip()
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, context.dp(5), 0, context.dp(5))
@@ -240,7 +315,7 @@ object Ui {
             addView(
                 TextView(context).apply {
                     text = label
-                    textSize = 13.5f
+                    textSize = TYPE_CAPTION_SP
                     setTextColor(context.brand(R.color.ink_dim))
                     layoutParams = LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
@@ -249,7 +324,7 @@ object Ui {
             )
             valueView = TextView(context).apply {
                 text = value
-                textSize = 13.5f
+                textSize = TYPE_CAPTION_SP
                 typeface = Typeface.MONOSPACE
                 setTextColor(context.brand(R.color.ink))
                 gravity = Gravity.END
@@ -262,7 +337,7 @@ object Ui {
     fun monoBlock(context: Context): TextView {
         return TextView(context).apply {
             typeface = Typeface.MONOSPACE
-            textSize = 12f
+            textSize = TYPE_CAPTION_SP
             setTextColor(context.brand(R.color.ink))
             setLineSpacing(context.dp(3).toFloat(), 1f)
         }
@@ -282,7 +357,7 @@ object Ui {
      * Returns the ScrollView (for setContentView) and the content column.
      */
     fun screenFrame(context: Context): Pair<android.widget.ScrollView, LinearLayout> {
-        val content = LinearLayout(context).apply { noClip();
+        val content = LinearLayout(context).apply { noClip()
             orientation = LinearLayout.VERTICAL
             noClip()
             // 920dp sounds narrow until a 320dpi TV turns it into 1840px.
@@ -295,7 +370,7 @@ object Ui {
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
             setPadding(context.dp(8), context.dp(20), context.dp(8), context.dp(20))
         }
-        val center = LinearLayout(context).apply { noClip();
+        val center = LinearLayout(context).apply { noClip()
             orientation = LinearLayout.VERTICAL
             noClip()
             gravity = Gravity.CENTER_HORIZONTAL

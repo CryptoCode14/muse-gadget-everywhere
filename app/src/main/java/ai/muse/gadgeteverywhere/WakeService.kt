@@ -78,7 +78,7 @@ class WakeService : Service() {
         if (indicator != null || !Settings.canDrawOverlays(this)) return
         val view = TextView(this).apply {
             text = "● Muse listening"
-            textSize = 12f
+            textSize = 13f
             setTextColor(getColor(R.color.accent))
             setBackgroundResource(R.drawable.card)
             setPadding(dp(12), dp(6), dp(12), dp(6))
