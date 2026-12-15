@@ -20,7 +20,7 @@ class SettingsActivity : Activity() {
         val toggles = mutableMapOf<String, Switch>()
         var group = content
         fun section(label: Int, help: Int) {
-            val panel = android.widget.LinearLayout(this).apply {
+            val panel = android.widget.LinearLayout(this).apply { Ui.run { noClip() };
                 orientation = android.widget.LinearLayout.VERTICAL
                 visibility = android.view.View.GONE
                 setPadding(0, 8, 0, 20)

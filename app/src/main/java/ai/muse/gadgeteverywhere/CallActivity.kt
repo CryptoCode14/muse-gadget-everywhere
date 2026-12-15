@@ -57,7 +57,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = this
-        val root = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.bg))
             setPadding(dp(48), dp(32), dp(48), dp(32))
@@ -68,7 +68,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
             accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         root.addView(status)
-        val avatarBox = android.widget.FrameLayout(this).apply {
+        val avatarBox = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
             setBackgroundResource(R.drawable.card)
             val avatarDp = minOf(420, (resources.configuration.screenHeightDp * 0.42).toInt())
             layoutParams = LinearLayout.LayoutParams(dp(avatarDp), dp(avatarDp)).apply {

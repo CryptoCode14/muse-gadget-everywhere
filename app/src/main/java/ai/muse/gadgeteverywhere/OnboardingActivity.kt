@@ -168,7 +168,7 @@ class OnboardingActivity : Activity() {
         nav(R.string.setup_continue) { show(2) }
     }
 
-    private fun permRow(label: Int, granted: Boolean, open: () -> Unit) {
+    private fun permRow(label: Int, granted: Boolean, guide: Int, open: () -> Unit) {
         val card = Ui.card(this)
         val (row, _) = Ui.statusRow(
             this, getString(label),
@@ -176,6 +176,13 @@ class OnboardingActivity : Activity() {
             getColor(if (granted) R.color.ok else R.color.warn),
         )
         card.addView(row)
+        // Never dump the user into Settings unexplained: exact toggle,
+        // why, and what screen they will see, before the deep link.
+        card.addView(Ui.bodyText(this, 14f).apply {
+            text = getString(if (granted) R.string.setup_perm_done else guide)
+            setTextColor(getColor(R.color.ink_dim))
+            setPadding(0, dp(4), 0, dp(4))
+        })
         if (!granted) {
             card.addView(Ui.secondaryButton(this, getString(R.string.setup_open_settings)).apply {
                 setOnClickListener { open() }
@@ -186,38 +193,33 @@ class OnboardingActivity : Activity() {
     }
 
     private fun openSettings(intent: Intent) {
-        try {
-            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) { /* settings app missing: row stays not-ready, honest */ }
-        }
+        Ui.openSettings(this, intent)
     }
 
     private fun permissions() {
         heading(R.string.setup_perms_title, R.string.setup_perms_help)
-        permRow(R.string.setup_perm_overlay, Settings.canDrawOverlays(this)) {
+        permRow(R.string.setup_perm_overlay, Settings.canDrawOverlays(this), R.string.setup_guide_overlay) {
             openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-        permRow(R.string.setup_perm_accessibility, MuseAccessibilityService.instance != null) {
+        permRow(R.string.setup_perm_accessibility, MuseAccessibilityService.instance != null, R.string.setup_guide_accessibility) {
             openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        permRow(R.string.setup_perm_usage, usageGranted()) {
+        permRow(R.string.setup_perm_usage, usageGranted(), R.string.setup_guide_usage) {
             openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
-        permRow(R.string.setup_perm_notifications, MuseNotificationListener.isEnabled(this)) {
+        permRow(R.string.setup_perm_notifications, MuseNotificationListener.isEnabled(this), R.string.setup_guide_notifications) {
             openSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         permRow(
             R.string.setup_perm_mic,
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+            R.string.setup_guide_mic,
         ) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 51) }
         val bt = (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-        permRow(R.string.setup_perm_bluetooth, bt?.isEnabled == true) {
+        permRow(R.string.setup_perm_bluetooth, bt?.isEnabled == true, R.string.setup_guide_bluetooth) {
             openSettings(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
         }
-        permRow(R.string.setup_perm_write_settings, Settings.System.canWrite(this)) {
+        permRow(R.string.setup_perm_write_settings, Settings.System.canWrite(this), R.string.setup_guide_write_settings) {
             openSettings(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
         }
         nav(R.string.setup_continue) { show(3) }

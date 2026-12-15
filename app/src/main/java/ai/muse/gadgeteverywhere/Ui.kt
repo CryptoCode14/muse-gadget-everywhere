@@ -1,12 +1,15 @@
 package ai.muse.gadgeteverywhere
 
 import android.content.Context
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.LinearLayout
@@ -24,9 +27,37 @@ object Ui {
     @Suppress("DEPRECATION")
     fun Context.brand(resId: Int): Int = resources.getColor(resId)
 
+    /** DESIGN.md radius tokens. Every background, ripple mask, and
+     *  outline for a component MUST use the same token, or the focused
+     *  state reads as square/clipped on TV (Phase 7 bug). */
+    const val BUTTON_RADIUS_DP = 14
+    const val CARD_RADIUS_DP = 16
+    const val NAV_RADIUS_DP = 12
+
+    /** Clip [view] (background, ripple, elevation shadow) to the exact
+     *  rounded rect its drawable draws. Without this the elevation
+     *  shadow and ripple use the square view bounds. */
+    fun View.roundedClip(radiusDp: Int) {
+        val radius = context.dp(radiusDp).toFloat()
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+        clipToOutline = true
+    }
+
+    /** Focus scale must never be clipped by an ancestor: every
+     *  container we build opts out of child/padding clipping. */
+    fun ViewGroup.noClip() {
+        clipChildren = false
+        clipToPadding = false
+    }
+
     fun card(context: Context): LinearLayout {
-        return LinearLayout(context).apply {
+        return LinearLayout(context).apply { noClip();
             orientation = LinearLayout.VERTICAL
+            noClip()
             setBackgroundResource(R.drawable.card)
             val pad = context.dp(20)
             setPadding(pad, context.dp(16), pad, context.dp(16))
@@ -78,12 +109,17 @@ object Ui {
             setTextColor(
                 context.brand(if (primary) R.color.accent_ink else R.color.ink),
             )
+            // Default Button stateListAnimator animates elevation with a
+            // square outline; our focus listener owns scale+elevation.
+            stateListAnimator = null
+            roundedClip(BUTTON_RADIUS_DP)
             maxLines = 2
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
             setOnFocusChangeListener { view, focused ->
                 view.animate().scaleX(if (focused) 1.03f else 1f)
                     .scaleY(if (focused) 1.03f else 1f).setDuration(120).start()
                 view.elevation = if (focused) context.dp(6).toFloat() else 0f
+                if (focused) view.bringToFront()
             }
         }
     }
@@ -105,6 +141,8 @@ object Ui {
         setTextColor(context.brand(R.color.ink))
         setHintTextColor(context.brand(R.color.ink_dim))
         setBackgroundResource(R.drawable.btn_secondary)
+        stateListAnimator = null
+        roundedClip(BUTTON_RADIUS_DP)
         minHeight = context.dp(52)
         setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
         isSingleLine = !multiline
@@ -117,7 +155,8 @@ object Ui {
     }
 
     /** Narrow windows and enlarged text stack actions instead of clipping labels. */
-    fun actions(context: Context, vararg buttons: Button): LinearLayout = LinearLayout(context).apply {
+    fun actions(context: Context, vararg buttons: Button): LinearLayout = LinearLayout(context).apply { noClip();
+        noClip()
         val largest = buttons.maxOfOrNull { it.paint.measureText(it.text.toString()) + context.dp(32) } ?: 0f
         val needed = largest * buttons.size + context.dp(8 * (buttons.size - 1))
         val horizontal = needed <= context.dp(context.resources.configuration.screenWidthDp - 80) &&
@@ -157,7 +196,7 @@ object Ui {
         tone: Int? = null,
     ): Pair<LinearLayout, TextView> {
         lateinit var valueView: TextView
-        val row = LinearLayout(context).apply {
+        val row = LinearLayout(context).apply { noClip();
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, context.dp(5), 0, context.dp(5))
@@ -207,8 +246,9 @@ object Ui {
      * Returns the ScrollView (for setContentView) and the content column.
      */
     fun screenFrame(context: Context): Pair<android.widget.ScrollView, LinearLayout> {
-        val content = LinearLayout(context).apply {
+        val content = LinearLayout(context).apply { noClip();
             orientation = LinearLayout.VERTICAL
+            noClip()
             // 920dp sounds narrow until a 320dpi TV turns it into 1840px.
             // 620dp ≈ 1240px on TV, full-bleed on phones either way.
             val maxW = context.dp(680)
@@ -217,10 +257,11 @@ object Ui {
             layoutParams = LinearLayout.LayoutParams(
                 w, LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            setPadding(0, context.dp(26), 0, context.dp(26))
+            setPadding(context.dp(8), context.dp(26), context.dp(8), context.dp(26))
         }
-        val center = LinearLayout(context).apply {
+        val center = LinearLayout(context).apply { noClip();
             orientation = LinearLayout.VERTICAL
+            noClip()
             gravity = Gravity.CENTER_HORIZONTAL
             // Android 15 edge-to-edge draws under the status bar; consume
             // the inset as padding on every API level instead.
@@ -228,6 +269,7 @@ object Ui {
             addView(content)
         }
         val scroll = android.widget.ScrollView(context).apply {
+            noClip()
             setBackgroundColor(context.brand(R.color.bg))
             addView(center)
         }
@@ -246,6 +288,45 @@ object Ui {
             },
         )
         return scroll to content
+    }
+
+    /**
+     * Open a system settings deep link that may not exist on a TV OEM
+     * build (battery-exemption list, overlay page, ...). Never a silent
+     * dead button: specific page -> this app's details page -> plain
+     * toast saying the TV doesn't offer that page. Returns true when a
+     * settings page actually opened.
+     */
+    fun openSettings(activity: android.app.Activity, intent: android.content.Intent): Boolean {
+        val pm = activity.packageManager
+        fun tryStart(candidate: android.content.Intent): Boolean {
+            return try {
+                if (candidate.resolveActivity(pm) == null) return false
+                activity.startActivity(
+                    candidate.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (tryStart(intent)) return true
+        val details = android.content.Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:" + activity.packageName),
+        )
+        if (tryStart(details)) {
+            android.widget.Toast.makeText(
+                activity, R.string.settings_page_missing_fallback,
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+            return true
+        }
+        android.widget.Toast.makeText(
+            activity, R.string.settings_page_missing,
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        return false
     }
 
     /** App `versionName (versionCode)` for footers. Never throws. */

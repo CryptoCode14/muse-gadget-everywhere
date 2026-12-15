@@ -49,6 +49,18 @@ class BleTransport {
         private const val DEFAULT_MTU = 23
         private const val NOTIFY_TIMEOUT_S = 5L
         private var active: BleTransport? = null
+
+        /** Live pairing status for the Pair screen: when advertising
+         *  actually started and the last thing a phone did, so a scan
+         *  that finds nothing is diagnosable on the TV itself. */
+        @Volatile var advertisingSinceMs: Long = 0L
+        @Volatile var lastPeerEvent: String = "none yet"
+        @Volatile var lastPeerAtMs: Long = 0L
+
+        fun notePeer(event: String) {
+            lastPeerEvent = event
+            lastPeerAtMs = System.currentTimeMillis()
+        }
     }
 
     @Volatile private var controller: PyObject? = null
@@ -69,6 +81,8 @@ class BleTransport {
 
     @Volatile private var gattServer: BluetoothGattServer? = null
     private var advertiser: BluetoothLeAdvertiser? = null
+    private var adapterRef: BluetoothAdapter? = null
+    private var originalName: String? = null
     private var txChar: BluetoothGattCharacteristic? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -172,6 +186,23 @@ class BleTransport {
         if (!adapter.isEnabled) throw IllegalStateException("Bluetooth is off")
         advertiser = adapter.bluetoothLeAdvertiser
             ?: throw IllegalStateException("BLE advertising not supported")
+        adapterRef = adapter
+        // Upstream BlueZ advertises LocalName=MuseGadgetXXXX; Android
+        // apps cannot set a custom advertise name, the scan response
+        // carries the adapter name (e.g. GoogleTV6329). If the Muse
+        // app filters by name prefix, the TV is invisible. Temporarily
+        // rename the adapter to the gadget name for the setup window
+        // and restore it in shutdown(). Best-effort: some OEMs refuse.
+        try {
+            val current = adapter.name
+            if (current != null && current != bleName) {
+                originalName = current
+                @Suppress("DEPRECATION")
+                adapter.setName(bleName)
+            }
+        } catch (_: Exception) {
+            originalName = null
+        }
 
         val service = android.bluetooth.BluetoothGattService(
             SERVICE_UUID,
@@ -219,17 +250,24 @@ class BleTransport {
         // (setName needs BLUETOOTH_PRIVILEGED), so the record carries the
         // adapter's name; the Muse app is expected to scan by service UUID.
         // If it filters by name instead, rename the Chromecast to bleName.
+        // Primary packet mirrors upstream BlueZ content (service UUID +
+        // paired-flag manufacturer data); only the name rides in the
+        // scan response. If the phone app filters on manufacturer data
+        // in the primary advertisement, scan-response-only placement
+        // makes the TV invisible (TCL field report, Phase 7).
         val data = AdvertiseData.Builder()
             .addServiceUuid(ParcelUuid(SERVICE_UUID))
+            .addManufacturerData(PAIRED_FLAG_COMPANY_ID, byteArrayOf(0))
             .setIncludeDeviceName(false)
             .setIncludeTxPowerLevel(false)
             .build()
         val scanResponse = AdvertiseData.Builder()
             .setIncludeDeviceName(true)
-            .addManufacturerData(PAIRED_FLAG_COMPANY_ID, byteArrayOf(0))
             .build()
         advertiser!!.startAdvertising(settings, data, scanResponse, advertiseCallback)
         check(advertiseLatch.await(5, TimeUnit.SECONDS) && advertiseStatus == 0 && !closed) { "BLE advertising failed ($advertiseStatus) or cancelled" }
+        advertisingSinceMs = System.currentTimeMillis()
+        notePeer("advertising started")
         Log.i(TAG, "advertising service for $bleName (record name is the adapter name)")
         opened = true
         synchronized(BleTransport::class.java) {
@@ -260,6 +298,18 @@ class BleTransport {
             gattServer?.close()
         } catch (_: Exception) {
         }
+        // Restore the user's Bluetooth name after the setup window.
+        try {
+            val restore = originalName
+            if (restore != null) {
+                @Suppress("DEPRECATION")
+                adapterRef?.setName(restore)
+            }
+        } catch (_: Exception) {
+        }
+        originalName = null
+        adapterRef = null
+        advertisingSinceMs = 0L
         gattServer = null
         advertiser = null
         txChar = null
@@ -292,6 +342,10 @@ class BleTransport {
         }
 
         override fun onConnectionStateChange(dev: BluetoothDevice, status: Int, newState: Int) {
+            notePeer(
+                if (newState == BluetoothProfile.STATE_CONNECTED) "phone connected"
+                else "phone disconnected",
+            )
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 peers.remove(dev.address)
                 if (dev.address == device?.address) {
@@ -324,6 +378,7 @@ class BleTransport {
             if (responseNeeded) gattServer?.sendResponse(dev, requestId,
                 if (accepted) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null)
             if (!accepted) return
+            notePeer("phone wrote setup data")
             synchronized(pendingWrites) {
                 val ctrl = controller
                 if (ctrl == null) pendingWrites.add(value.copyOf())
@@ -348,7 +403,7 @@ class BleTransport {
             val disabled = value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)
             val accepted = descriptor.uuid == CCCD_UUID && !preparedWrite && offset == 0 &&
                 (enabled || disabled) && bind(dev)
-            if (accepted) notifying = enabled
+            if (accepted) { notifying = enabled; notePeer(if (enabled) "phone subscribed" else "phone unsubscribed") }
             if (responseNeeded) gattServer?.sendResponse(dev, requestId,
                 if (accepted) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null)
         }

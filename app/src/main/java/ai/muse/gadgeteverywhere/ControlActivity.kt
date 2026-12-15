@@ -67,12 +67,12 @@ class ControlActivity : Activity() {
         selectedCast = state?.getString("cast")
         selectedCastName = state?.getString("castName") ?: ""
         val wide = resources.configuration.screenWidthDp >= 840
-        val root = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.bg))
             setPadding(dp(if (wide) 40 else 16), dp(if (wide) 24 else 8), dp(if (wide) 40 else 16), dp(if (wide) 24 else 8))
         }
-        val sidebar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sidebar = LinearLayout(this).apply { Ui.run { noClip() }; orientation = LinearLayout.VERTICAL }
         val brand = Ui.twoToneTitle(this, "Muse Gadget", if (wide) "\nEverywhere" else "", if (wide) 24f else 20f)
         connection = Ui.bodyText(this, 13f).apply {
             setTextColor(getColor(R.color.ink_dim))
@@ -80,7 +80,7 @@ class ControlActivity : Activity() {
         }
         sidebar.addView(brand)
         sidebar.addView(connection)
-        val nav = LinearLayout(this).apply {
+        val nav = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             if (!wide) setPadding(0, dp(8), 0, 0)
         }
@@ -94,6 +94,7 @@ class ControlActivity : Activity() {
                 setPadding(dp(if (wide) 14 else 2), dp(6), dp(if (wide) 12 else 2), dp(6))
                 gravity = if (wide) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
                 setBackgroundResource(R.drawable.nav_states)
+                Ui.run { roundedClip(Ui.NAV_RADIUS_DP) }
                 val icon = getDrawable(icons[index])!!.mutate().apply { setBounds(0, 0, dp(22), dp(22)) }
                 if (wide) setCompoundDrawablesRelative(icon, null, null, null)
                 else setCompoundDrawablesRelative(null, icon, null, null)
@@ -105,8 +106,8 @@ class ControlActivity : Activity() {
             }
             navigation.add(button); nav.addView(button)
         }
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
-        scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        content = LinearLayout(this).apply { Ui.run { noClip() }; orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
+        scroll = ScrollView(this).apply { Ui.run { noClip() }; isFillViewport = true; addView(content) }
         if (wide) {
             sidebar.addView(nav)
             sidebar.addView(Ui.bodyText(this, 12f).apply {
@@ -114,14 +115,14 @@ class ControlActivity : Activity() {
                 setTextColor(getColor(R.color.ink_dim)); setPadding(0, dp(20), 0, 0)
             })
             // A short landscape or enlarged text can scroll the rail without losing destinations.
-            root.addView(ScrollView(this).apply { addView(sidebar) }, LinearLayout.LayoutParams(dp(180), -1).apply { marginEnd = dp(32) })
+            root.addView(ScrollView(this).apply { Ui.run { noClip() }; addView(sidebar) }, LinearLayout.LayoutParams(dp(180), -1).apply { marginEnd = dp(32) })
             root.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
         } else {
             root.addView(sidebar)
             root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
             root.addView(nav)
         }
-        val insetFrame = android.widget.FrameLayout(this).apply {
+        val insetFrame = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
             fitsSystemWindows = true
             setBackgroundColor(getColor(R.color.bg))
             addView(root, android.widget.FrameLayout.LayoutParams(-1, -1))

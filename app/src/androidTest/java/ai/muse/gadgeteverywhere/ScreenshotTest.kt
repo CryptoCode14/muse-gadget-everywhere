@@ -34,6 +34,7 @@ class ScreenshotTest {
         name: String,
         activity: Class<out Activity>,
         extras: Map<String, Int> = emptyMap(),
+        keysAfterLaunch: List<Int> = emptyList(),
         prepare: (() -> Unit)? = null,
     ) {
         prepare?.invoke()
@@ -45,6 +46,10 @@ class ScreenshotTest {
         assertTrue("$name did not launch", launched != null)
         instrumentation.waitForIdleSync()
         SystemClock.sleep(1200) // first frame + async status rows
+        keysAfterLaunch.forEach { key ->
+            instrumentation.sendKeyDownUpSync(key)
+            SystemClock.sleep(350) // focus scale animation settles
+        }
         val bitmap: Bitmap? = instrumentation.uiAutomation.takeScreenshot()
         assertTrue("$name screenshot was null", bitmap != null)
         val dir = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
@@ -87,5 +92,21 @@ class ScreenshotTest {
         capture("13-settings", SettingsActivity::class.java)
         capture("14-diagnostics", ProbeActivity::class.java)
         capture("15-call-idle", CallActivity::class.java)
+        // Phase 7: focused-button radius + pairing diagnostics/QR states.
+        capture("16-pair-diagnostics", PairActivity::class.java)
+        capture("17-onboarding-welcome-focus", OnboardingActivity::class.java, mapOf("step" to 0)) {
+            onboardingDone(false)
+        }
+        capture("18-control-home-focus", ControlActivity::class.java, mapOf("page" to 0)) {
+            onboardingDone(true)
+        }
+        // Focus proof at TV density: move focus with the d-pad, then shoot.
+        capture(
+            "19-pair-focus", PairActivity::class.java,
+            keysAfterLaunch = listOf(
+                android.view.KeyEvent.KEYCODE_DPAD_UP,
+                android.view.KeyEvent.KEYCODE_DPAD_UP,
+            ),
+        )
     }
 }

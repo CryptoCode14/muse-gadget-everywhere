@@ -16,8 +16,8 @@ android {
         // startForegroundService) is runtime-gated in GadgetService.
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = if (modernRuntime) "0.5.0-tv.3-modern" else "0.5.0-tv.3"
+        versionCode = 10
+        versionName = if (modernRuntime) "0.5.0-tv.4-modern" else "0.5.0-tv.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // One APK for every Android device. Python 3.11 is the newest
@@ -97,6 +97,7 @@ dependencies {
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.5.3") // QR encode for phone token paste
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

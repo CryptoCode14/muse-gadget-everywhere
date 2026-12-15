@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.EditText
+import android.widget.ImageView
 import android.text.InputType
 import com.chaquo.python.Python
 import java.io.File
@@ -23,6 +24,12 @@ class PairActivity : Activity() {
     private lateinit var tokenDot: View
     private lateinit var continueButton: Button
     private var transport: BleTransport? = null
+    private var qrServer: TokenQrServer? = null
+    private lateinit var qrBox: LinearLayout
+    private lateinit var qrStatus: TextView
+    private lateinit var diagRows: Map<String, TextView>
+    private lateinit var diagNext: TextView
+    private lateinit var copyHelp: TextView
     @Volatile private var pairing = false
     @Volatile private var closed = false
 
@@ -50,7 +57,11 @@ class PairActivity : Activity() {
         content.addView(Ui.bodyText(this, 15f).apply { text = getString(R.string.pair_token_help) })
         // Token state card: users see BEFORE tapping whether the import
         // file is staged, instead of learning it from an error.
-        val tokenCard = Ui.card(this)
+        val tokenCard = Ui.card(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = Ui.run { this@PairActivity.dp(12) }
+            }
+        }
         val (tokenRow, valueView) = Ui.statusRow(
             this, getString(R.string.pair_token_label),
             getString(R.string.pair_token_missing),
@@ -79,10 +90,54 @@ class PairActivity : Activity() {
                 }.start()
             }
         })
+        tokenCard.addView(Ui.primaryButton(this, getString(R.string.pair_qr_button)).apply {
+            setOnClickListener { startQrPaste() }
+        })
+        qrStatus = Ui.bodyText(this, 14f)
+        qrBox = LinearLayout(this).apply {
+            Ui.run { noClip() }
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+            setPadding(0, Ui.run { this@PairActivity.dp(12) }, 0, 0)
+        }
+        tokenCard.addView(qrBox)
+        tokenCard.addView(qrStatus)
         updateTokenRow()
 
         content.addView(Ui.sectionTitle(this, getString(R.string.pair_step_phone)))
         content.addView(Ui.bodyText(this, 15f).apply { text = getString(R.string.pair_phone_help) })
+        val diagCard = Ui.card(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = Ui.run { this@PairActivity.dp(12) }
+            }
+        }
+        diagCard.addView(Ui.bodyText(this, 15f).apply {
+            text = getString(R.string.pair_diag_title)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        val rows = mutableMapOf<String, TextView>()
+        for ((key, label) in listOf(
+            "peripheral" to R.string.pair_diag_peripheral,
+            "permission" to R.string.pair_diag_permission,
+            "advertising" to R.string.pair_diag_advertising,
+            "name" to R.string.pair_diag_name,
+            "live" to R.string.pair_diag_live,
+        )) {
+            val (row, value) = Ui.statusRow(this, getString(label), "…")
+            rows[key] = value
+            diagCard.addView(row)
+        }
+        diagRows = rows
+        diagCard.addView(Ui.bodyText(this, 14f).apply { text = getString(R.string.pair_diag_app_reminder) })
+        diagNext = Ui.bodyText(this, 15f)
+        diagCard.addView(diagNext)
+        copyHelp = Ui.bodyText(this, 14f).apply {
+            text = getString(R.string.pair_copy_help)
+            visibility = View.GONE
+        }
+        diagCard.addView(copyHelp)
+        content.addView(diagCard)
         val statusCard = Ui.card(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -106,6 +161,7 @@ class PairActivity : Activity() {
         content.addView(continueButton)
 
         setContentView(scroll)
+        refreshDiagnostics()
         startButton.requestFocus()
     }
 
@@ -156,6 +212,7 @@ class PairActivity : Activity() {
         val granted = grantResults.isNotEmpty() &&
             grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         startButton.isEnabled = true
+        refreshDiagnostics()
         if (granted) startPairing()
         else status.text = getString(R.string.pair_retry_permissions)
     }
@@ -184,9 +241,19 @@ class PairActivity : Activity() {
         }
     }
 
+    private val diagPoll = object : Runnable {
+        override fun run() {
+            if (closed) return
+            refreshDiagnostics()
+            if (pairing) diagHandler.postDelayed(this, 1000)
+        }
+    }
+    private val diagHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private fun startPairing() {
         if (pairing) return
         pairing = true
+        diagHandler.post(diagPoll)
         startButton.visibility = View.GONE
         setStatus(getString(R.string.pair_starting))
         Thread({ runPairing() }, "pairing").start()
@@ -224,6 +291,7 @@ class PairActivity : Activity() {
                 return
             }
             val transport = BleTransport().also { this.transport = it }
+            runOnUiThread { refreshDiagnostics() }
             if (closed) return
             transport.open(this, bleName)
             if (closed) { transport.shutdown(); return }
@@ -246,12 +314,133 @@ class PairActivity : Activity() {
             } catch (_: Exception) {
             }
             transport = null
-            runOnUiThread { if (!closed) startButton.visibility = View.VISIBLE }
+            runOnUiThread {
+                if (!closed) { startButton.visibility = View.VISIBLE; refreshDiagnostics() }
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::diagRows.isInitialized) refreshDiagnostics()
+    }
+
+    /** Inline pairing diagnostics: every check the Muse app scan
+     *  depends on, with the one next step that fixes the first failure. */
+    private fun refreshDiagnostics() {
+        if (!::diagRows.isInitialized) return
+        val adapter = try {
+            getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+        } catch (_: Exception) { null }
+        var peripheralOk = false
+        diagRows["peripheral"]?.text = when {
+            adapter == null -> { peripheralOk = false; getString(R.string.pair_diag_no_adapter) }
+            !adapter.isEnabled -> { peripheralOk = false; getString(R.string.pair_diag_bt_off) }
+            adapter.bluetoothLeAdvertiser == null -> {
+                peripheralOk = false; getString(R.string.pair_diag_no_peripheral)
+            }
+            else -> { peripheralOk = true; getString(R.string.pair_diag_ready) }
+        }
+        val missing = Startup.missingBlePermissions(this)
+        diagRows["permission"]?.text = if (missing.isEmpty()) {
+            getString(R.string.pair_diag_granted)
+        } else {
+            getString(R.string.pair_diag_missing)
+        }
+        val since = BleTransport.advertisingSinceMs
+        diagRows["advertising"]?.text = if (pairing && since > 0) {
+            getString(
+                R.string.pair_diag_advertising_since,
+                ((System.currentTimeMillis() - since) / 1000).toInt(),
+            )
+        } else {
+            getString(R.string.pair_diag_advertising_off)
+        }
+        diagRows["live"]?.text = if (BleTransport.lastPeerAtMs > 0) {
+            getString(
+                R.string.pair_diag_live_value, BleTransport.lastPeerEvent,
+                ((System.currentTimeMillis() - BleTransport.lastPeerAtMs) / 1000).toInt(),
+            )
+        } else {
+            getString(R.string.pair_diag_live_none)
+        }
+        diagRows["name"]?.text = try {
+            adapter?.name ?: getString(R.string.pair_diag_unknown)
+        } catch (_: SecurityException) {
+            getString(R.string.pair_diag_unknown)
+        }
+        copyHelp.visibility = if (!peripheralOk && adapter != null && adapter.isEnabled) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        diagNext.text = getString(
+            when {
+                adapter == null -> R.string.pair_next_no_adapter
+                !adapter.isEnabled -> R.string.pair_next_bt_off
+                !peripheralOk -> R.string.pair_next_no_peripheral
+                missing.isNotEmpty() -> R.string.pair_next_permission
+                pairing -> R.string.pair_next_waiting
+                else -> R.string.pair_next_open
+            },
+        )
+    }
+
+    /** QR phone-paste: one-time LAN page, token never typed on remote. */
+    private fun startQrPaste() {
+        qrServer?.stop()
+        qrBox.removeAllViews()
+        qrBox.visibility = View.VISIBLE
+        qrStatus.text = getString(R.string.pair_qr_starting)
+        val server = TokenQrServer(
+            onToken = { token ->
+                try {
+                    Startup.ensurePython(applicationContext)
+                    Python.getInstance().getModule("androidtv.pairing")
+                        .callAttr("save_sdk_token", filesDir.absolutePath, token)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            },
+            onDone = { accepted ->
+                runOnUiThread {
+                    if (closed) return@runOnUiThread
+                    qrBox.visibility = View.GONE
+                    qrStatus.text = getString(
+                        if (accepted) R.string.pair_qr_saved else R.string.pair_qr_expired,
+                    )
+                    if (accepted) {
+                        updateTokenRow()
+                        status.text = getString(R.string.pair_token_saved_local)
+                    }
+                }
+            },
+        )
+        qrServer = server
+        val url = server.start()
+        if (url == null) {
+            qrBox.visibility = View.GONE
+            qrStatus.text = getString(R.string.pair_qr_no_lan)
+            return
+        }
+        val size = Ui.run { dp(260) }
+        qrBox.addView(ImageView(this).apply {
+            setImageBitmap(TokenQrServer.qrBitmap(url, size))
+            contentDescription = getString(R.string.pair_qr_button)
+            layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            setBackgroundColor(android.graphics.Color.WHITE)
+            val pad = Ui.run { dp(10) }
+            setPadding(pad, pad, pad, pad)
+        })
+        qrStatus.text = getString(R.string.pair_qr_help)
     }
 
     override fun onDestroy() {
         closed = true
+        qrServer?.stop()
         try {
             transport?.shutdown()
         } catch (_: Exception) {

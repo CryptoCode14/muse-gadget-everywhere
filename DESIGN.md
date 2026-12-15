@@ -199,3 +199,15 @@ workflow artifact reviewed screen-by-screen against this file (padding,
 alignment, truncation, focus ring, contrast), crash-path audit
 (rotation/resize, service restart, reboot, network loss, token missing).
 Fix, re-screenshot, keep before/after in the QA folder.
+
+
+## Focus radius rule (Phase 7)
+
+Button radius token is 14dp, card 16dp, nav 12dp. For every focusable
+component the background selector, ripple mask, and view outline MUST
+use the same token (`Ui.roundedClip`), `stateListAnimator` is null
+(the default animator shadows with a square outline), and every
+ancestor container sets `clipChildren=false` + `clipToPadding=false`
+(`Ui.noClip`) so the 1.03 focus scale is never clipped flat. QA
+screenshots must show focused and unfocused states of primary,
+secondary, nav, and field components.

@@ -93,7 +93,7 @@ class ProbeActivity : Activity() {
             setOnClickListener { runDemo() }
         }
         firstAction = serviceButton
-        return LinearLayout(this).apply {
+        return LinearLayout(this).apply { Ui.run { noClip() };
             orientation = LinearLayout.VERTICAL
             addView(Ui.actions(this@ProbeActivity, serviceButton, pairButton))
             addView(Ui.actions(this@ProbeActivity, resetButton, demoButton))
@@ -159,19 +159,8 @@ class ProbeActivity : Activity() {
         }
     }
 
-    /**
-     * Open a system settings page that may not exist on this build
-     * (TVs often lack the battery-exemption list). Never crash: say so.
-     */
     private fun openSettings(intent: Intent) {
-        try {
-            startActivity(intent)
-        } catch (e: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(
-                this, getString(R.string.probe_settings_missing),
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
-        }
+        Ui.openSettings(this, intent)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
