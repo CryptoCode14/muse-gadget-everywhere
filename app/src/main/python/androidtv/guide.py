@@ -47,4 +47,17 @@ anything that depends on them.
   permission to display over other apps.
 - `system.run` is listed only while the owner has trusted developer mode on.
 - Android may stop the app to save power. Commands work only while it runs.
+
+## TV control (fork)
+
+- `tv.volume`, `tv.power` (sleep needs confirm=true), `tv.key`, `tv.text`,
+  `tv.foreground`, `tv.launch_verified`, `tv.bluetooth`, `tv.settings`,
+  `tv.media_session`, `tv.netflix` (title_id), `tv.youtube`, `tv.search`,
+  `tv.screenshot`, `tv.sleep_timer`, `tv.timer`, `tv.notifications`.
+- Statuses are honest: confirmed = read back, dispatched = sent,
+  needs_grant = owner must enable accessibility/usage/notification access
+  or write-settings on the TV, unsupported = no public API. Never upgrade
+  dispatched to done when reporting.
+- `voice.call` start/stop/status is a realtime call (mic live only during
+  the call, visible on screen). Poll status until live.
 """

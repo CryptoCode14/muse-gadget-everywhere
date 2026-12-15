@@ -48,7 +48,7 @@ class FakeTv:
 
 
 def test_specs_shape() -> None:
-    assert set(TV_COMMAND_SPECS) == {"tv.launch", "tv.cast"}
+    assert {"tv.launch", "tv.cast"} <= set(TV_COMMAND_SPECS)
     for spec in TV_COMMAND_SPECS.values():
         assert spec["description"]
         assert isinstance(spec["required"], dict)
@@ -471,3 +471,77 @@ def test_system_run_without_android_shell_is_a_clean_error(tmp_path) -> None:
     else:
         assert reply["ok"] is False
         assert "could not start" in reply["error"]
+
+
+class FakeBridge(FakeTv):
+    """DeviceBridge stand-in for fork TV-control commands."""
+
+    def __init__(self):
+        super().__init__()
+        self.invoked = []
+
+    def invoke(self, command, params_json):
+        import json
+        self.invoked.append((command, json.loads(params_json)))
+        if command == "tv.foreground":
+            return json.dumps({"ok": True, "payload": {
+                "status": "confirmed", "package": "com.netflix.ninja",
+                "source": "accessibility"}})
+        if command == "tv.tap_text":
+            return json.dumps({"ok": True, "payload": {"status": "dispatched"}})
+        return json.dumps({"ok": True, "payload": {"status": "confirmed"}})
+
+
+def test_fork_specs_present() -> None:
+    for name in ("tv.volume", "tv.power", "tv.key", "tv.text", "tv.foreground",
+                 "tv.launch_verified", "tv.bluetooth", "tv.settings",
+                 "tv.media_session", "tv.netflix", "tv.youtube", "tv.search",
+                 "tv.screenshot", "tv.sleep_timer", "tv.timer",
+                 "tv.notifications", "voice.call"):
+        assert name in TV_COMMAND_SPECS, name
+
+
+def test_confirm_gates_block_destructive() -> None:
+    bridge = FakeBridge()
+    assert run_tv(bridge, "tv.power", {"action": "sleep"})["ok"] is False
+    assert run_tv(bridge, "tv.settings",
+                  {"action": "set", "key": "brightness", "value": 10})["ok"] is False
+    assert run_tv(bridge, "tv.bluetooth",
+                  {"action": "disconnect", "address": "AA:BB:CC:DD:EE:FF"})["ok"] is False
+    assert run_tv(bridge, "tv.app_close", {"package": "com.x.y"})["ok"] is False
+    assert bridge.invoked == []  # nothing reached native
+
+
+def test_confirm_allows_and_delegates() -> None:
+    bridge = FakeBridge()
+    reply = run_tv(bridge, "tv.volume", {"action": "set", "level": 40})
+    assert reply["ok"] is True
+    assert bridge.invoked == [("tv.volume", {"action": "set", "level": 40})]
+    reply = run_tv(bridge, "tv.power", {"action": "sleep", "confirm": True})
+    assert reply["ok"] is True
+
+
+def test_netflix_deep_link_and_profile_tap(monkeypatch) -> None:
+    import time as time_mod
+    monkeypatch.setattr(time_mod, "sleep", lambda *_: None)
+    bridge = FakeBridge()
+    reply = run_tv(bridge, "tv.netflix", {"title_id": "80100178", "profile": "Sam"})
+    assert reply["ok"] is True, reply
+    assert bridge.launched == ["https://www.netflix.com/title/80100178?source=30"]
+    assert ("tv.tap_text", {"label": "Sam"}) in bridge.invoked
+    assert run_tv(bridge, "tv.netflix", {"title_id": "abc"})["ok"] is False
+
+
+def test_launch_verified_confirms_foreground() -> None:
+    bridge = FakeBridge()
+    reply = run_tv(bridge, "tv.launch_verified",
+                   {"target": "com.netflix.ninja", "wait_ms": 500})
+    assert reply["ok"] is True
+    assert reply["payload"]["status"] == "confirmed"
+
+
+def test_youtube_validation() -> None:
+    bridge = FakeBridge()
+    assert run_tv(bridge, "tv.youtube", {"video_id": "dQw4w9WgXcQ"})["ok"] is True
+    assert run_tv(bridge, "tv.youtube", {"video_id": "bad/id"})["ok"] is False
+    assert run_tv(bridge, "tv.youtube", {})["ok"] is False

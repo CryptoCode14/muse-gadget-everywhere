@@ -120,7 +120,7 @@ class AndroidExecutor(UpstreamExecutor):
         self.developer_enabled = lambda: False
 
     def run(self, command: str, params: dict, timeout_ms: int | None = None) -> dict:
-        if command.startswith("tv."):
+        if command.startswith("tv.") or command == "voice.call":
             from androidtv import tv as tv_commands
 
             return tv_commands.run_tv(self._tv_control, command, params or {})

@@ -30,6 +30,7 @@ class DeviceBridge(context: Context) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val tv = TvControl(app)
+    private val remote = TvRemote(app)
     private val events = ConcurrentLinkedQueue<JSONObject>()
     val media = NativeMedia(app) { type, data -> emit(type, data) }
     private val sensors = SensorHub(app) { type, data -> emit(type, data) }
@@ -75,6 +76,22 @@ class DeviceBridge(context: Context) {
     fun uptimeSeconds(): TvResult = tv.uptimeSeconds()
     fun deviceIp(): TvResult = tv.deviceIp()
     fun launch(target: String): TvResult = onMain { tv.launch(target) }
+
+    // Realtime call bridge (Python voicecall.py). ByteArray crosses Chaquopy
+    // as Python bytes.
+    fun callMicStart(source: String): String = CallAudio.startMic(app, source).toString()
+    fun callMicRead(timeoutMs: Int): ByteArray = CallAudio.readFrame(timeoutMs.toLong())
+    fun callMicStop() = CallAudio.stopMic()
+    fun callMicInfo(): String = JSONObject(CallAudio.micInfo.toString())
+        .put("level_rms", CallAudio.levelRms).toString()
+    fun callInputs(): String = CallAudio.inputDevices(app).toString()
+    fun callSpeakerStart() = CallAudio.startSpeaker(app)
+    fun callSpeakerWrite(pcm: ByteArray): Int = CallAudio.writeSpeaker(pcm)
+    fun callSpeakerFlush(): Int = CallAudio.flushSpeaker()
+    fun callSpeakerStop() = CallAudio.stopSpeaker(app)
+    fun callVideoUnit(unit: ByteArray) = CallActivity.pushVideoUnit(unit)
+    fun callScreen(video: Boolean) = CallActivity.start(app, autoStart = false, video = video)
+    fun nativeLibraryDir(): String = remote.nativeLibraryDir()
 
     fun updateState(json: String) {
         if (closed) return
@@ -141,6 +158,10 @@ class DeviceBridge(context: Context) {
                 .put("on_device_speech", Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(app))
                 .put("camera", pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
                 .put("camera_permission", app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                .put("tv_control", true)
+                .put("accessibility", MuseAccessibilityService.instance != null)
+                .put("usage_access", remote.usageAccessGranted())
+                .put("notification_listener", MuseNotificationListener.isEnabled(app))
                 .put("offline_ocr", true).put("offline_barcodes", true).put("sensors", sensors.available())
         }
         "apps.list" -> {
@@ -191,6 +212,42 @@ class DeviceBridge(context: Context) {
             require(app.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) { "No camera on this device" }
             open(CameraActivity::class.java)
             JSONObject().put("state", "awaiting_user")
+        }
+        "tv.volume" -> remote.volume(params)
+        "tv.power" -> remote.power(params)
+        "tv.sleep_timer" -> remote.sleepTimer(params)
+        "tv.key" -> remote.key(params)
+        "tv.text" -> remote.text(params)
+        "tv.foreground" -> remote.foreground()
+        "tv.bluetooth" -> remote.bluetooth(params)
+        "tv.settings" -> remote.settings(params)
+        "tv.media_session" -> remote.mediaSession(params)
+        "tv.app_close" -> remote.appClose(params)
+        "tv.search" -> remote.search(params)
+        "tv.inputs" -> remote.inputs()
+        "tv.display" -> remote.displayInfo()
+        "tv.audio_route" -> remote.audioRoute(params)
+        "tv.health" -> remote.health()
+        "tv.wake" -> remote.wake(params)
+        "tv.wol" -> remote.wol(params)
+        "tv.timer" -> remote.timer(params) { label ->
+            emit("timer.done", JSONObject().put("label", label), notify = true)
+            try {
+                open(DisplayActivity::class.java, JSONObject()
+                    .put("mode", "card").put("job_id", UUID.randomUUID().toString())
+                    .put("title", "Timer").put("text", label).put("ttl_s", 120))
+            } catch (_: Exception) {}
+            try { media.speak(JSONObject().put("text", label)) } catch (_: Exception) {}
+        }
+        "tv.notifications" -> remote.notifications(params)
+        "tv.screenshot" -> remote.screenshot(params)
+        "tv.tap_text" -> {
+            val svc = MuseAccessibilityService.instance
+            if (svc == null) JSONObject().put("status", "needs_grant").put("grant", "accessibility")
+            else JSONObject().put(
+                "status",
+                if (svc.tapByText(params.optString("label"))) "dispatched" else "unsupported",
+            )
         }
         else -> error("unsupported native command")
     }
