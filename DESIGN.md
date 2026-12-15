@@ -69,13 +69,13 @@ headings. No all-caps button labels (`isAllCaps=false`).
 | --- | --- |
 | Screen padding (wide TV) | 40dp sides, 24dp top/bottom |
 | Screen padding (narrow) | 16dp sides, 8dp top/bottom |
-| Content column max width | 680dp, centered |
+| Content column max width | 560dp, centered |
 | Card padding | 20dp sides, 16dp top/bottom |
 | Card corner radius | 16dp |
 | Gap between stacked actions | 8dp |
 | Section title top padding | 20dp, 8dp below |
 | Status row vertical padding | 5dp |
-| Button min height | 52dp (touch + d-pad target) |
+| Button min height | 42dp |
 | Button horizontal padding | 16dp |
 
 ## 5. Components
@@ -104,12 +104,12 @@ changes height when a value changes.
 
 ### Inputs (`Ui.field`)
 Secondary-button surface, 16sp `ink`, `ink_dim` hint = the label,
-52dp min height, 14dp padding, focus scale 1.02. Every field has a
+42dp min height, 12dp padding, focus scale 1.02. Every field has a
 visible label above it wired with `labelFor`; hint alone is not a label.
 Validation errors go on the field (`error=`) and focus moves to it.
 
 ### Navigation (ControlActivity)
-Wide (≥840dp): left rail 180dp, icon + label rows, selected = accent
+Wide (≥840dp): left rail 156dp, icon + label rows, selected = accent
 text/icon on `surface_hi`, focused = 3dp accent ring. Narrow: bottom
 bar, icon over label. Focus order is rail → content, top → bottom.
 Page switches preserve field values and scroll to top.
@@ -211,3 +211,22 @@ ancestor container sets `clipChildren=false` + `clipToPadding=false`
 (`Ui.noClip`) so the 1.03 focus scale is never clipped flat. QA
 screenshots must show focused and unfocused states of primary,
 secondary, nav, and field components.
+
+## Focus never reorders views (Phase 8 — hard rule)
+
+A focus-change handler must NEVER call `bringToFront()`, remove/re-add,
+or rebuild children. In a LinearLayout `bringToFront()` moves the child
+to the end: on a real TCL TV dpad-up swapped Media/Scenes in place and
+stranded Home/Display/Device (Dec 14 field bug). Z-lift is
+`translationZ` only. Nav order is static Home/Display/Media/Scenes/
+Device with explicit `nextFocusUp/Down` (wide) or `Left/Right`
+(narrow) chains; horizontal button rows (`Ui.actions`) get explicit
+`nextFocusLeft/Right` chains. QA gate includes
+`FocusTraversalTest`: dpad-walks every nav item both directions,
+asserts child order unchanged after every press, and asserts sibling
+buttons never overlap or touch (≥4dp gap). Screenshots verified at
+1920×1080 across 213/240/320dpi; emulator density alone is not proof
+— panel density differs and oversized tokens touch on a 55-inch TV.
+TV tokens (Phase 8 downscale): button 42dp min height / 13.5sp, card
+padding 16×12dp, content column 560dp, rail 156dp, row gap 12dp,
+titles ×0.82 and body ×0.85 on wide screens.

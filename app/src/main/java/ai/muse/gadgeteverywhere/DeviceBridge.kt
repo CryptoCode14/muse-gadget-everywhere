@@ -91,6 +91,8 @@ class DeviceBridge(context: Context) {
     fun callSpeakerStop() = CallAudio.stopSpeaker(app)
     fun callVideoUnit(unit: ByteArray) = CallActivity.pushVideoUnit(unit)
     fun callScreen(video: Boolean) = CallActivity.start(app, autoStart = false, video = video)
+    fun callPip(enabled: Boolean): Boolean =
+        if (enabled) AvatarPip.show(app) else { AvatarPip.hide(app); true }
     fun nativeLibraryDir(): String = remote.nativeLibraryDir()
 
     fun updateState(json: String) {

@@ -257,6 +257,10 @@
     <string name="call_mute">Mute</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_avatar_waiting">Avatar appears here during a video call</string>
+    <string name="call_pip">Corner view</string>
+    <string name="call_pip_off">Full view</string>
+    <string name="call_pip_on">● Avatar in the corner — tap it to come back</string>
+    <string name="call_pip_needs_overlay">Corner view needs the overlay grant in setup</string>
     <string name="call_captions_unavailable">Captions are not available in this call yet.</string>
     <string name="setup_skip_step">Skip this step</string>
     <string name="setup_mic_stop">Stop test</string>

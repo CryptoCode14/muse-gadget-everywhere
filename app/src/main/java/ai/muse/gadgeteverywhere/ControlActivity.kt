@@ -70,10 +70,10 @@ class ControlActivity : Activity() {
         val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.bg))
-            setPadding(dp(if (wide) 40 else 16), dp(if (wide) 24 else 8), dp(if (wide) 40 else 16), dp(if (wide) 24 else 8))
+            setPadding(dp(if (wide) 32 else 16), dp(if (wide) 20 else 8), dp(if (wide) 32 else 16), dp(if (wide) 20 else 8))
         }
         val sidebar = LinearLayout(this).apply { Ui.run { noClip() }; orientation = LinearLayout.VERTICAL }
-        val brand = Ui.twoToneTitle(this, "Muse Gadget", if (wide) "\nEverywhere" else "", if (wide) 24f else 20f)
+        val brand = Ui.twoToneTitle(this, "Muse Gadget", if (wide) "\nEverywhere" else "", if (wide) 21f else 20f)
         connection = Ui.bodyText(this, 13f).apply {
             setTextColor(getColor(R.color.ink_dim))
             setPadding(0, dp(6), 0, dp(16))
@@ -89,22 +89,35 @@ class ControlActivity : Activity() {
         labels.forEachIndexed { index, label ->
             val button = Ui.secondaryButton(this, getString(label)).apply {
                 tag = "nav_$index"
-                textSize = if (wide) 16f else 11f
-                minHeight = dp(if (wide) 52 else 64)
+                textSize = if (wide) 14f else 11f
+                minHeight = dp(if (wide) 44 else 56)
                 setPadding(dp(if (wide) 14 else 2), dp(6), dp(if (wide) 12 else 2), dp(6))
                 gravity = if (wide) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
                 setBackgroundResource(R.drawable.nav_states)
                 Ui.run { roundedClip(Ui.NAV_RADIUS_DP) }
-                val icon = getDrawable(icons[index])!!.mutate().apply { setBounds(0, 0, dp(22), dp(22)) }
+                val icon = getDrawable(icons[index])!!.mutate().apply { setBounds(0, 0, dp(19), dp(19)) }
                 if (wide) setCompoundDrawablesRelative(icon, null, null, null)
                 else setCompoundDrawablesRelative(null, icon, null, null)
-                compoundDrawablePadding = dp(if (wide) 12 else 4)
+                compoundDrawablePadding = dp(if (wide) 10 else 4)
                 layoutParams = LinearLayout.LayoutParams(if (wide) -1 else 0, -2, if (wide) 0f else 1f).apply {
                     if (wide) topMargin = dp(8)
                 }
                 setOnClickListener { selectPage(index) }
             }
             navigation.add(button); nav.addView(button)
+        }
+        // Static nav order Home/Display/Media/Scenes/Device with an
+        // explicit dpad chain (Phase 8): focus must never reorder
+        // children, and traversal must reach every item.
+        navigation.forEachIndexed { index, button ->
+            if (button.id == android.view.View.NO_ID) button.id = android.view.View.generateViewId()
+            if (wide) {
+                if (index > 0) button.nextFocusUpId = navigation[index - 1].id
+                if (index < navigation.size - 1) button.nextFocusDownId = navigation[index + 1].id
+            } else {
+                if (index > 0) button.nextFocusLeftId = navigation[index - 1].id
+                if (index < navigation.size - 1) button.nextFocusRightId = navigation[index + 1].id
+            }
         }
         content = LinearLayout(this).apply { Ui.run { noClip() }; orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         scroll = ScrollView(this).apply { Ui.run { noClip() }; isFillViewport = true; addView(content) }
@@ -115,7 +128,7 @@ class ControlActivity : Activity() {
                 setTextColor(getColor(R.color.ink_dim)); setPadding(0, dp(20), 0, 0)
             })
             // A short landscape or enlarged text can scroll the rail without losing destinations.
-            root.addView(ScrollView(this).apply { Ui.run { noClip() }; addView(sidebar) }, LinearLayout.LayoutParams(dp(180), -1).apply { marginEnd = dp(32) })
+            root.addView(ScrollView(this).apply { Ui.run { noClip() }; addView(sidebar) }, LinearLayout.LayoutParams(dp(156), -1).apply { marginEnd = dp(28) })
             root.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
         } else {
             root.addView(sidebar)

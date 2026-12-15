@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
-import android.media.MediaCodec
-import android.media.MediaFormat
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 import ai.muse.gadgeteverywhere.Ui.dp
-import java.util.concurrent.LinkedBlockingQueue
 
 /**
  * Realtime voice/video call screen. Visible mic indicator the whole call,
@@ -29,11 +26,12 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var texture: TextureView
     private lateinit var levelBar: android.widget.ProgressBar
     private lateinit var muteButton: android.widget.Button
+    private lateinit var startButton: android.widget.Button
+    private lateinit var endButton: android.widget.Button
+    private lateinit var pipButton: android.widget.Button
+    private lateinit var avatarBox: android.widget.FrameLayout
+    private var live = false
     private val handler = Handler(Looper.getMainLooper())
-    private var codec: MediaCodec? = null
-    private var codecThread: Thread? = null
-    @Volatile private var codecRunning = false
-    private val unitQueue = LinkedBlockingQueue<ByteArray>(120)
 
     companion object {
         @Volatile var current: CallActivity? = null
@@ -50,7 +48,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
 
         /** Called from Python (video_output.write_unit) via DeviceBridge. */
         fun pushVideoUnit(unit: ByteArray) {
-            current?.unitQueue?.offer(unit)
+            AvatarRenderer.push(unit)
         }
     }
 
@@ -60,23 +58,24 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.bg))
-            setPadding(dp(48), dp(32), dp(48), dp(32))
+            setPadding(dp(40), dp(24), dp(40), dp(24))
         }
-        root.addView(Ui.twoToneTitle(this, getString(R.string.call_title), "", 34f))
-        status = Ui.bodyText(this, 20f).apply {
+        root.addView(Ui.twoToneTitle(this, getString(R.string.call_title), "", 28f))
+        status = Ui.bodyText(this, 17f).apply {
             text = getString(R.string.call_idle)
             accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         root.addView(status)
-        val avatarBox = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
+        avatarBox = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
             setBackgroundResource(R.drawable.card)
-            val avatarDp = minOf(420, (resources.configuration.screenHeightDp * 0.42).toInt())
-            layoutParams = LinearLayout.LayoutParams(dp(avatarDp), dp(avatarDp)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                topMargin = dp(16)
-            }
+            layoutParams = avatarParams()
         }
-        avatarBox.addView(Ui.bodyText(this, 18f).apply {
+        // Resize to the decoded format's true aspect when it arrives:
+        // fit-center portrait, never stretched into a square box.
+        AvatarRenderer.onFormat = { _, _ ->
+            runOnUiThread { avatarBox.layoutParams = avatarParams() }
+        }
+        avatarBox.addView(Ui.bodyText(this, 15f).apply {
             text = getString(R.string.call_avatar_waiting)
             setTextColor(getColor(R.color.ink_dim))
             gravity = android.view.Gravity.CENTER
@@ -92,7 +91,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
             max = 100
             progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.line))
-            layoutParams = LinearLayout.LayoutParams(dp(360), dp(10)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(300), dp(8)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 topMargin = dp(14)
             }
@@ -104,7 +103,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
             gravity = android.view.Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(8), 0, dp(8))
         })
-        val start = Ui.primaryButton(this, getString(R.string.call_start)).apply {
+        startButton = Ui.primaryButton(this, getString(R.string.call_start)).apply {
             setOnClickListener { beginCall() }
         }
         muteButton = Ui.secondaryButton(this, getString(R.string.call_mute)).apply {
@@ -114,14 +113,18 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
                 status.text = getString(if (CallAudio.muted) R.string.call_muted else R.string.call_listening)
             }
         }
-        val end = Ui.secondaryButton(this, getString(R.string.call_end)).apply {
+        pipButton = Ui.secondaryButton(this, getString(R.string.call_pip)).apply {
+            setOnClickListener { togglePip() }
+        }
+        endButton = Ui.secondaryButton(this, getString(R.string.call_end)).apply {
             setOnClickListener {
                 LocalClient.execute(this@CallActivity, "voice.call",
                     JSONObject().put("action", "stop")) { show(it) }
             }
         }
-        root.addView(Ui.actions(this, start, muteButton, end))
-        start.requestFocus()
+        root.addView(Ui.actions(this, startButton, muteButton, pipButton, endButton))
+        updateButtons()
+        startButton.requestFocus()
         setContentView(root)
         // Mic permission is requested on Start, not on open.
         if (intent.getBooleanExtra("auto_start", false)) beginCall()
@@ -132,6 +135,38 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("auto_start", false)) beginCall()
+    }
+
+    private fun avatarParams(): LinearLayout.LayoutParams {
+        val maxH = minOf(380, (resources.configuration.screenHeightDp * 0.52).toInt())
+        val w = (maxH * AvatarRenderer.sourceWidth / AvatarRenderer.sourceHeight)
+            .coerceIn(120, 320)
+        return LinearLayout.LayoutParams(dp(w), dp(maxH)).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            topMargin = dp(12)
+        }
+    }
+
+    /** Start only when idle; Mute/Corner/End only while live. */
+    private fun updateButtons() {
+        startButton.visibility = if (live) android.view.View.GONE else android.view.View.VISIBLE
+        val liveVis = if (live) android.view.View.VISIBLE else android.view.View.GONE
+        muteButton.visibility = liveVis; pipButton.visibility = liveVis
+        endButton.visibility = liveVis
+        pipButton.text = getString(
+            if (AvatarPip.isShowing) R.string.call_pip_off else R.string.call_pip)
+    }
+
+    private fun togglePip() {
+        if (AvatarPip.isShowing) {
+            AvatarPip.hide(this)
+            texture.surfaceTexture?.let { AvatarRenderer.attach(it) }
+        } else if (AvatarPip.show(this)) {
+            status.text = getString(R.string.call_pip_on)
+        } else {
+            status.text = getString(R.string.call_pip_needs_overlay)
+        }
+        updateButtons()
     }
 
     private fun beginCall() {
@@ -162,6 +197,11 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
             if (isDestroyed) return@postDelayed
             LocalClient.execute(this, "voice.call", JSONObject().put("action", "status")) { result ->
                 val payload = result.optJSONObject("payload")
+                if (payload != null) {
+                    val state = payload.optString("state")
+                    val nowLive = state in setOf("active", "connected", "in_call", "connecting", "starting")
+                    if (nowLive != live) { live = nowLive; updateButtons() }
+                }
                 if (payload != null && !CallAudio.muted) {
                     status.text = friendlyState(payload.optString("state"), payload.optString("detail"))
                     levelBar.progress = (payload.optInt("level_rms") * 100 / 6000).coerceIn(0, 100)
@@ -179,76 +219,16 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         else -> "● $state" + if (detail.isNotEmpty()) " · $detail" else ""
     }
 
-    // ---- avatar H.264 -------------------------------------------------------
+    // ---- avatar H.264 (AvatarRenderer owns codec + queue) -------------
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-        startCodec(surface)
+        if (!AvatarPip.isShowing) AvatarRenderer.attach(surface)
     }
-
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
-
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-        stopCodec()
+        if (!AvatarPip.isShowing) AvatarRenderer.detach()
         return true
     }
-
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
-
-    private fun startCodec(surfaceTexture: SurfaceTexture) {
-        stopCodec()
-        try {
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 720, 720)
-            val created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            created.configure(format, android.view.Surface(surfaceTexture), null, 0)
-            created.start()
-            codec = created
-            codecRunning = true
-            val thread = Thread({ codecLoop(created) }, "muse-avatar")
-            thread.isDaemon = true
-            codecThread = thread
-            thread.start()
-        } catch (_: Exception) {
-            codec = null // audio-only call still works
-        }
-    }
-
-    private fun codecLoop(codec: MediaCodec) {
-        val info = MediaCodec.BufferInfo()
-        var pts = 0L
-        while (codecRunning && this.codec === codec) {
-            try {
-                val unit = unitQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)
-                if (unit != null) {
-                    val index = codec.dequeueInputBuffer(10_000)
-                    if (index >= 0) {
-                        val buffer = codec.getInputBuffer(index)
-                        if (buffer != null && unit.size <= buffer.capacity()) {
-                            buffer.clear()
-                            buffer.put(unit)
-                            pts += 40_000 // ~25 fps
-                            codec.queueInputBuffer(index, 0, unit.size, pts, 0)
-                        } else {
-                            codec.queueInputBuffer(index, 0, 0, pts, 0)
-                        }
-                    }
-                }
-                var outIndex = codec.dequeueOutputBuffer(info, 10_000)
-                while (outIndex >= 0) {
-                    codec.releaseOutputBuffer(outIndex, true)
-                    outIndex = codec.dequeueOutputBuffer(info, 0)
-                }
-            } catch (_: Exception) {
-                break
-            }
-        }
-    }
-
-    private fun stopCodec() {
-        codecRunning = false
-        codecThread = null
-        try { codec?.stop() } catch (_: Exception) {}
-        try { codec?.release() } catch (_: Exception) {}
-        codec = null
-    }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -259,7 +239,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (current === this) current = null
-        stopCodec()
+        if (!AvatarPip.isShowing) AvatarRenderer.detach()
         super.onDestroy()
     }
 }

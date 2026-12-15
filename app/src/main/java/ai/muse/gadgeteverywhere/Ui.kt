@@ -59,8 +59,8 @@ object Ui {
             orientation = LinearLayout.VERTICAL
             noClip()
             setBackgroundResource(R.drawable.card)
-            val pad = context.dp(20)
-            setPadding(pad, context.dp(16), pad, context.dp(16))
+            val pad = context.dp(16)
+            setPadding(pad, context.dp(12), pad, context.dp(12))
         }
     }
 
@@ -77,7 +77,7 @@ object Ui {
         )
         return TextView(context).apply {
             text = title
-            textSize = sizeSp
+            textSize = if (context.resources.configuration.screenWidthDp >= 840) sizeSp * 0.82f else sizeSp
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
     }
@@ -85,10 +85,10 @@ object Ui {
     fun sectionTitle(context: Context, text: String): TextView {
         return TextView(context).apply {
             this.text = text
-            textSize = 16f
+            textSize = 14f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(context.brand(R.color.ink))
-            setPadding(0, context.dp(20), 0, context.dp(8))
+            setPadding(0, context.dp(16), 0, context.dp(6))
             accessibilityHeadingCompat()
         }
     }
@@ -96,12 +96,12 @@ object Ui {
     private fun buttonBase(context: Context, text: String, primary: Boolean): Button {
         return Button(context).apply {
             this.text = text
-            textSize = 15f
+            textSize = 13.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             isAllCaps = false
-            minHeight = context.dp(52)
+            minHeight = context.dp(42)
             minimumWidth = 0
-            val padH = context.dp(16)
+            val padH = context.dp(14)
             setPadding(padH, 0, padH, 0)
             setBackgroundResource(
                 if (primary) R.drawable.btn_primary else R.drawable.btn_secondary,
@@ -118,8 +118,13 @@ object Ui {
             setOnFocusChangeListener { view, focused ->
                 view.animate().scaleX(if (focused) 1.03f else 1f)
                     .scaleY(if (focused) 1.03f else 1f).setDuration(120).start()
-                view.elevation = if (focused) context.dp(6).toFloat() else 0f
-                if (focused) view.bringToFront()
+                // NEVER bringToFront() here: in a LinearLayout it moves
+                // the child to the end, so dpad focus visibly swaps
+                // button positions and strands top items (Phase 8 field
+                // bug). translationZ lifts draw order only, layout and
+                // child order stay static. DESIGN.md: focus never
+                // reorders views.
+                view.translationZ = if (focused) context.dp(6).toFloat() else 0f
             }
         }
     }
@@ -137,19 +142,20 @@ object Ui {
     fun field(context: Context, label: String, multiline: Boolean = false): EditText = EditText(context).apply {
         contentDescription = label
         hint = label
-        textSize = 16f
+        textSize = 14f
         setTextColor(context.brand(R.color.ink))
         setHintTextColor(context.brand(R.color.ink_dim))
         setBackgroundResource(R.drawable.btn_secondary)
         stateListAnimator = null
         roundedClip(BUTTON_RADIUS_DP)
-        minHeight = context.dp(52)
-        setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
+        minHeight = context.dp(42)
+        setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
         isSingleLine = !multiline
         if (multiline) { minLines = 2; maxLines = 5; gravity = Gravity.TOP }
         setOnFocusChangeListener { view, focused ->
             view.animate().scaleX(if (focused) 1.02f else 1f)
                 .scaleY(if (focused) 1.02f else 1f).setDuration(120).start()
+            view.translationZ = if (focused) context.dp(6).toFloat() else 0f
         }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
     }
@@ -158,16 +164,24 @@ object Ui {
     fun actions(context: Context, vararg buttons: Button): LinearLayout = LinearLayout(context).apply { noClip();
         noClip()
         val largest = buttons.maxOfOrNull { it.paint.measureText(it.text.toString()) + context.dp(32) } ?: 0f
-        val needed = largest * buttons.size + context.dp(8 * (buttons.size - 1))
+        val needed = largest * buttons.size + context.dp(12 * (buttons.size - 1))
         val horizontal = needed <= context.dp(context.resources.configuration.screenWidthDp - 80) &&
             context.resources.configuration.fontScale <= 1.2f
         orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         buttons.forEachIndexed { index, button ->
             button.layoutParams = LinearLayout.LayoutParams(if (horizontal) 0 else -1, -2, if (horizontal) 1f else 0f).apply {
                 topMargin = context.dp(8)
-                if (horizontal && index > 0) marginStart = context.dp(8)
+                if (horizontal && index > 0) marginStart = context.dp(12)
             }
             addView(button)
+        }
+        // Explicit left/right chain: dpad traversal must be
+        // deterministic, never left to geometric focus search over
+        // scaled views (Phase 8). Ids required for nextFocus*.
+        if (horizontal) buttons.forEachIndexed { index, button ->
+            if (button.id == View.NO_ID) button.id = View.generateViewId()
+            if (index > 0) button.nextFocusLeftId = buttons[index - 1].id
+            if (index < buttons.size - 1) button.nextFocusRightId = buttons[index + 1].id
         }
     }
 
@@ -204,7 +218,7 @@ object Ui {
             addView(
                 TextView(context).apply {
                     text = label
-                    textSize = 15f
+                    textSize = 13.5f
                     setTextColor(context.brand(R.color.ink_dim))
                     layoutParams = LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
@@ -213,7 +227,7 @@ object Ui {
             )
             valueView = TextView(context).apply {
                 text = value
-                textSize = 15f
+                textSize = 13.5f
                 typeface = Typeface.MONOSPACE
                 setTextColor(context.brand(R.color.ink))
                 gravity = Gravity.END
@@ -226,15 +240,15 @@ object Ui {
     fun monoBlock(context: Context): TextView {
         return TextView(context).apply {
             typeface = Typeface.MONOSPACE
-            textSize = 13.5f
+            textSize = 12f
             setTextColor(context.brand(R.color.ink))
             setLineSpacing(context.dp(3).toFloat(), 1f)
         }
     }
 
-    fun bodyText(context: Context, sizeSp: Float = 17f): TextView {
+    fun bodyText(context: Context, sizeSp: Float = 15f): TextView {
         return TextView(context).apply {
-            textSize = sizeSp
+            textSize = if (context.resources.configuration.screenWidthDp >= 840) sizeSp * 0.85f else sizeSp
             setTextColor(context.brand(R.color.ink))
             setLineSpacing(context.dp(4).toFloat(), 1f)
         }
@@ -251,13 +265,13 @@ object Ui {
             noClip()
             // 920dp sounds narrow until a 320dpi TV turns it into 1840px.
             // 620dp ≈ 1240px on TV, full-bleed on phones either way.
-            val maxW = context.dp(680)
+            val maxW = context.dp(560)
             val screenW = context.dp(context.resources.configuration.screenWidthDp)
             val w = Math.min(screenW - context.dp(40), maxW)
             layoutParams = LinearLayout.LayoutParams(
                 w, LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            setPadding(context.dp(8), context.dp(26), context.dp(8), context.dp(26))
+            setPadding(context.dp(8), context.dp(20), context.dp(8), context.dp(20))
         }
         val center = LinearLayout(context).apply { noClip();
             orientation = LinearLayout.VERTICAL

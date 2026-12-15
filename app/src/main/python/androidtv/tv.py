@@ -335,7 +335,8 @@ TV_COMMAND_SPECS.update({
         "Beep-and-show card to find the TV/remote area (speech + card)."),
     "tv.ambient": _spec(
         "Ambient dashboard card (clock/status) for a while.",
-        {}, {"minutes": _f("integer", "1..240, default 30.")}),
+        {}, {"minutes": _f("integer", "1..240, default 30."),
+         "pip": _f("boolean", "Also show call avatar in corner (needs live call + overlay).")}),
     "tv.update_check": _spec(
         "Check the fork's GitHub releases for a newer APK. Never auto-installs."),
     "tv.wake": _spec(
@@ -349,11 +350,13 @@ TV_COMMAND_SPECS.update({
         "Realtime voice/video call with Muse: start/stop/status. Mic source auto/remote/"
         "builtin/bluetooth/usb; video=true adds the H.264 avatar when libopus is available. "
         "Wake word is a gated v2 (status reports it).",
-        {"action": _f("string", "start, stop, status, inputs.")},
+        {"action": _f("string", "start, stop, status, inputs, pip.")},
         {"video": _f("boolean", "Avatar video, default true."),
          "mic_source": _f("string", "auto, remote, builtin, bluetooth, usb."),
          "full_duplex": _f("boolean", "Default false (half-duplex, less echo)."),
-         "idle_timeout_s": _f("integer", "Silence hangup, default 60.")}, timeout=60000),
+         "idle_timeout_s": _f("integer", "Silence hangup, default 60."),
+         "pip": _f("boolean", "Corner PiP avatar (start) / enabled (action=pip)."),
+         "enabled": _f("boolean", "For action=pip.")}, timeout=60000),
 })
 
 _NATIVE_TV = {
@@ -465,6 +468,11 @@ def run_tv_control(tv_control, command: str, params: dict):
             return error("minutes must be 1..240")
         import datetime
         now = datetime.datetime.now().strftime("%I:%M %p").lstrip("0")
+        if params.get("pip"):
+            try:
+                tv_control.callPip(True)
+            except Exception:
+                pass
         reply = _native(tv_control, "screen.show", {
             "title": now, "text": "Muse is here. Ask for anything.",
             "ttl_s": minutes * 60})

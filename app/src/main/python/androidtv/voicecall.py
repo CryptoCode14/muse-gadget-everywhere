@@ -229,6 +229,15 @@ def run_voice_call(bridge, params: dict):
                        "inputs": json.loads(str(bridge.callInputs()))})
         except Exception as exc:
             return error(f"input list failed: {type(exc).__name__}")
+    if action == "pip":
+        enabled = bool(params.get("enabled", True))
+        try:
+            shown = bool(bridge.callPip(enabled))
+        except Exception as exc:
+            return error(f"pip failed: {type(exc).__name__}")
+        if enabled and not shown:
+            return error("corner view needs the overlay grant on the TV")
+        return ok({"status": "confirmed", "pip": enabled})
     if action == "stop":
         with _lock:
             loop, task = _loop, _task
@@ -247,6 +256,8 @@ def run_voice_call(bridge, params: dict):
         return error("mic_source must be auto, remote, builtin, bluetooth or usb")
     try:
         bridge.callScreen(bool(params.get("video", True)))
+        if params.get("pip"):
+            bridge.callPip(True)
     except Exception:
         pass
     try:
