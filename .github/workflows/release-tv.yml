@@ -71,6 +71,11 @@ jobs:
           build_abi x86 i686-linux-android
           build_abi x86_64 x86_64-linux-android
 
+      - name: Build Hey Muse wake-word library per ABI
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash scripts/build-wakeword-android.sh
+
       - uses: gradle/actions/setup-gradle@v3
 
       - name: Decode signing keystore

@@ -345,16 +345,19 @@ TV_COMMAND_SPECS.update({
     "tv.update_check": _spec(
         "Check the fork's GitHub releases for a newer APK. Never auto-installs."),
     "tv.wake": _spec(
-        "Wake phrase config: get/set phrase + opt-in enabled. 'Hey Muse' uses the SDK "
-        "detector; a custom phrase needs a trained model file in the wake-model slot "
-        "(see docs/WAKE-PHRASE.md). Always-listening only when enabled on the TV.",
+        "Wake phrase: get/set phrase, sensitivity (low/default/high = cutoffs "
+        "0.26/0.22/0.13) + opt-in enabled. 'Hey Muse' uses the true SDK detector "
+        "bundled in the APK; a custom phrase needs a trained model in the slot "
+        "(docs/WAKE-PHRASE.md). Status reports detector, listening, last trigger, "
+        "scores and trigger count. Always-listening only with on-TV opt-in.",
         {"action": _f("string", "get or set.")},
         {"phrase": _f("string", "Wake phrase, e.g. 'Hey Westin Junior'."),
+         "sensitivity": _f("string", "low, default or high."),
          "enabled": _f("boolean", "Opt-in always-listening.")}),
     "voice.call": _spec(
         "Realtime voice/video call with Muse: start/stop/status. Mic source auto/remote/"
         "builtin/bluetooth/usb; video=true adds the H.264 avatar when libopus is available. "
-        "Wake word is a gated v2 (status reports it).",
+        "Wake word: true Hey Muse detector via tv.wake.",
         {"action": _f("string", "start, stop, status, inputs, pip.")},
         {"video": _f("boolean", "Avatar video, default true."),
          "mic_source": _f("string", "auto, remote, builtin, bluetooth, usb."),

@@ -699,27 +699,54 @@ class TvRemote(private val context: Context) {
                 require(it.length in 3..60) { "phrase must be 3..60 chars" }
                 config.put("wake_phrase", it)
             }
-            if (params.has("enabled")) config.put("wake_enabled", params.optBoolean("enabled"))
+            params.optString("sensitivity").trim().lowercase().takeIf { it.isNotEmpty() }?.let {
+                config.put("wake_sensitivity", when (it) {
+                    "low" -> WakeDetector.SENSITIVITY_LOW
+                    "high" -> WakeDetector.SENSITIVITY_HIGH
+                    "default" -> WakeDetector.SENSITIVITY_DEFAULT
+                    else -> throw IllegalArgumentException("sensitivity must be low, default or high")
+                })
+            }
+            if (params.has("enabled")) {
+                val on = params.optBoolean("enabled")
+                config.put("wake_enabled", on)
+                if (on) WakeService.start(context) else WakeService.stop(context)
+            }
             AppSettings.write(context, config)
         }
         val phrase = config.optString("wake_phrase", "Hey Muse")
         val modelFile = java.io.File(context.filesDir, "wake/model.pte")
+        val custom = !phrase.equals("Hey Muse", ignoreCase = true)
+        val sensitivity = config.optInt("wake_sensitivity", WakeDetector.SENSITIVITY_DEFAULT)
         val detector = when {
-            phrase.equals("Hey Muse", ignoreCase = true) -> "sdk_hey_muse"
-            modelFile.isFile -> "custom_model"
-            else -> "needs_model"
+            WakeState.listening -> WakeState.detector
+            custom && !modelFile.isFile -> "needs_model"
+            !WakeDetector.available -> "vad_trigger"
+            custom -> "custom_model"
+            else -> "sdk_hey_muse"
         }
         return result(
             if (detector == "needs_model") "needs_grant" else "confirmed",
             "phrase" to phrase,
             "enabled" to config.optBoolean("wake_enabled", false),
-            "detector" to if (detector == "sdk_hey_muse") "vad_trigger" else detector,
-            "detector_note" to "SDK native Hey Muse detector not bundled for Android yet; " +
-                "sustained-speech VAD trigger with visible indicator until model lands",
+            "listening" to WakeState.listening,
+            "detector" to detector,
+            "detector_note" to when (detector) {
+                "sdk_hey_muse" -> "true SDK Hey Muse detector (ExecuTorch ESP-NN, embedded model)"
+                "custom_model" -> "true SDK detector with custom phrase model from the model slot"
+                "vad_trigger" -> "native wake library unavailable on this build/ABI; " +
+                    "sustained-speech VAD fallback with visible indicator"
+                else -> "train a model for this phrase (docs/WAKE-PHRASE.md) and place it in the model slot"
+            },
+            "sensitivity" to WakeDetector.sensitivityName(sensitivity),
+            "cutoff" to WakeDetector.cutoff(sensitivity),
+            "native_available" to WakeDetector.available,
+            "last_trigger_ms" to WakeState.lastTriggerMs.takeIf { it > 0 },
+            "last_score" to WakeState.lastScore.toDouble(),
+            "peak_score" to WakeState.peakScore.toDouble(),
+            "triggers" to WakeState.triggers,
             "model_slot" to "files/wake/model.pte",
-            "note" to if (detector == "needs_model")
-                "train a model for this phrase (docs/WAKE-PHRASE.md) and place it in the model slot"
-            else "always-listening runs only with the on-TV opt-in and visible indicator",
+            "note" to "always-listening runs only with the on-TV opt-in and visible indicator",
         )
     }
 

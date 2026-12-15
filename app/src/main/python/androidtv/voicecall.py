@@ -10,7 +10,7 @@ module only adapts its session/call objects to Android.
 Voice-only mode needs no libopus (PCM over the Noise transport). Video mode
 needs libopus for SRTP Opus; the fork bundles it per ABI and preloads it
 here, falling back to voice-only with an honest status if it cannot load.
-Wake word is a gated v2: status reports it, nothing listens in background.
+Wake word: true SDK Hey Muse detector in WakeService (tv.wake controls it).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import time
 
 _lock = threading.Lock()
 _state = {"state": "idle", "detail": "", "started_at": None, "video": False,
-          "mic": None, "reason": None, "wake_word": "gated_v2_not_listening"}
+          "mic": None, "reason": None, "wake_word": "sdk_hey_muse_via_tv_wake"}
 _thread: threading.Thread | None = None
 _loop: asyncio.AbstractEventLoop | None = None
 _task: asyncio.Task | None = None

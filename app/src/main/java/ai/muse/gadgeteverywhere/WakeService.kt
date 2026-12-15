@@ -28,14 +28,14 @@ import kotlin.math.sqrt
  * works while other apps are foreground; on trigger it opens the
  * call screen (avatar PiP if overlay granted).
  *
- * Honest detector status: the SDK Hey Muse native detector
- * (libmuse_wakeword.so, ExecuTorch ESP-NN) is not bundled for Android
- * yet, and a custom phrase needs its trained model. Until that lands
- * this uses a speech-energy VAD trigger: sustained speech above
- * threshold starts a call. That means nearby speech/TV dialogue can
- * trigger it — the indicator + opt-in + easy stop are the guardrails,
- * and tv.wake status reports detector=vad_trigger, never faked as
- * true wake-word recognition.
+ * Detector: the true SDK Hey Muse runner (ExecuTorch ESP-NN int8
+ * model + TFLite Micro microfrontend, Apache-2.0) compiled unmodified
+ * into libmusewake.so — see WakeDetector. A custom phrase uses the
+ * trained model in filesDir/wake/model.pte. Only if the native library
+ * or model is unavailable does this fall back to the speech-energy VAD
+ * trigger (sustained speech starts a call; nearby speech/TV dialogue
+ * can trigger it), and tv.wake then reports detector=vad_trigger,
+ * never faked as true wake-word recognition. Live state: WakeState.
  */
 @android.annotation.SuppressLint("MissingPermission", "ForegroundServiceType")
 class WakeService : Service() {
@@ -110,32 +110,65 @@ class WakeService : Service() {
         } catch (_: Exception) { null } ?: return
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return }
         rec.startRecording()
-        val buffer = ShortArray(rate / 10) // 100 ms
+        // True detector first: embedded Hey Muse model, or the custom
+        // phrase model slot. VAD only if native/model unavailable.
+        val config = AppSettings.read(this)
+        val phrase = config.optString("wake_phrase", "Hey Muse")
+        val sensitivity = config.optInt(
+            "wake_sensitivity", WakeDetector.SENSITIVITY_DEFAULT)
+        val modelFile = java.io.File(filesDir, "wake/model.pte")
+        val custom = !phrase.equals("Hey Muse", ignoreCase = true)
+        val detectorReady = WakeDetector.create(
+            sensitivity, if (custom && modelFile.isFile) modelFile.absolutePath else null)
+        WakeState.listening = true
+        WakeState.startedMs = System.currentTimeMillis()
+        WakeState.sensitivity = sensitivity
+        WakeState.detector = when {
+            detectorReady && custom -> "custom_model"
+            detectorReady -> "sdk_hey_muse"
+            else -> "vad_trigger"
+        }
+        val buffer = ShortArray(320) // 20 ms, the runner's native chunk
         var loudFrames = 0
         var cooldownUntil = 0L
         while (running) {
             val read = rec.read(buffer, 0, buffer.size)
-            if (read <= 0) { Thread.sleep(50); continue }
-            var sum = 0.0
-            for (i in 0 until read) sum += buffer[i].toDouble() * buffer[i]
-            val rms = sqrt(sum / read)
+            if (read <= 0) { Thread.sleep(20); continue }
             val now = System.currentTimeMillis()
-            if (rms > 2500 && now > cooldownUntil) {
-                loudFrames++
-                if (loudFrames >= 4) { // ~400ms sustained speech
-                    loudFrames = 0
-                    cooldownUntil = now + 30_000
-                    // Hand the mic to the call: stop listening first.
-                    running = false
-                    try { rec.stop() } catch (_: Exception) {}
-                    rec.release()
-                    AvatarPip.show(this)
-                    CallActivity.start(this, autoStart = true)
-                    stopSelf()
-                    return
+            val woke = if (detectorReady) {
+                WakeDetector.feed(buffer, read).also {
+                    WakeState.lastScore = WakeDetector.lastScore()
+                    WakeState.peakScore = WakeDetector.peakScore()
                 }
-            } else loudFrames = 0
+            } else {
+                var sum = 0.0
+                for (i in 0 until read) sum += buffer[i].toDouble() * buffer[i]
+                if (sqrt(sum / read) > 2500 && now > cooldownUntil) {
+                    ++loudFrames >= 20 // ~400 ms sustained speech
+                } else {
+                    loudFrames = 0
+                    false
+                }
+            }
+            if (woke && now > cooldownUntil) {
+                cooldownUntil = now + 30_000
+                WakeState.onTrigger(WakeDetector.lastScore())
+                // Hand the mic to the call: stop listening first.
+                running = false
+                WakeState.listening = false
+                WakeState.detector = "off"
+                WakeDetector.destroy()
+                try { rec.stop() } catch (_: Exception) {}
+                rec.release()
+                AvatarPip.show(this)
+                CallActivity.start(this, autoStart = true)
+                stopSelf()
+                return
+            }
         }
+        WakeState.listening = false
+        WakeState.detector = "off"
+        WakeDetector.destroy()
         try { rec.stop() } catch (_: Exception) {}
         rec.release()
     }

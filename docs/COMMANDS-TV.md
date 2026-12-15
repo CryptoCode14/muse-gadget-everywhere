@@ -33,7 +33,7 @@ version cannot do it. Destructive actions require `confirm=true`.
 | `tv.find_remote` | — | Card + speech |
 | `tv.ambient` | `minutes` | Clock/status card |
 | `tv.update_check` | — | GitHub release check, never auto-installs |
-| `tv.wake` | `action` get/set, `phrase`, `enabled` | See [WAKE-PHRASE.md](WAKE-PHRASE.md) |
+| `tv.wake` | `action` get/set, `phrase`, `sensitivity`, `enabled` | True SDK Hey Muse detector; status: detector/listening/cutoff/last trigger/scores/triggers. See [WAKE-PHRASE.md](WAKE-PHRASE.md) |
 | `voice.call` | `action` start/stop/status/inputs, `video`, `mic_source`, `full_duplex`, `idle_timeout_s` | Realtime call + avatar |
 
 Upstream commands (`tv.launch`, `tv.cast`, `apps.list`, cards, TTS,

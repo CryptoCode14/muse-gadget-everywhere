@@ -11,8 +11,16 @@ The wake phrase is configuration, never hardcoded:
 
 | Phrase | Detector | State |
 | --- | --- | --- |
-| "Hey Muse" | Upstream SDK model (`hey_muse.pte`) | Ready |
-| Anything else | Custom model in `files/wake/model.pte` | `needs_model` until trained |
+| "Hey Muse" | True SDK detector: ExecuTorch ESP-NN int8 model (`hey_muse.pte`, embedded) + TFLite Micro microfrontend, compiled unmodified into `libmusewake.so` per ABI in CI (`scripts/build-wakeword-android.sh`) | Shipped tv.8 |
+| Anything else | Same runner, custom model in `files/wake/model.pte` | `needs_model` until trained |
+| Native lib missing (dev build/unknown ABI) | Sustained-speech VAD trigger, labeled `vad_trigger` in status | Fallback only, never faked |
+
+Sensitivity: `tv.wake {action:"set", sensitivity:"low|default|high"}`
+= score cutoffs 0.26 / 0.22 / 0.13. Status reports detector kind,
+listening, sensitivity, cutoff, last trigger time, last/peak score and
+trigger count, so false wakes are measurable. Model and runner are
+Apache-2.0 (Meta); training-data attribution lives in the SDK at
+`esp32/components/muse_wakeword/models/ATTRIBUTION.md`.
 
 Always-listening only runs when the on-TV opt-in is on, with a visible
 indicator. Audio is checked on-device for the phrase only; nothing is
@@ -35,7 +43,8 @@ recorded or sent before a detection.
 4. Test false accepts for a day of normal TV audio before trusting it;
    raise the threshold if the TV wakes on dialogue.
 
-Honest status: the config, slot, and status reporting ship now; a
-trained "Hey Westin Junior" model does not exist yet, and the detector
-service that consumes the model is the next step after on-TV mic tests
-confirm a usable always-on input (built-in vs remote vs Bluetooth).
+Honest status: the true Hey Muse detector ships in tv.8 and runs in
+WakeService (opt-in, visible indicator, 16 kHz built-in mic). A trained
+"Hey Westin Junior" model does not exist yet; the slot and runner path
+for it are live. On-panel false-accept rate and CPU draw still need a
+real evening of TV audio to measure — watch `triggers`/`peak_score`.
