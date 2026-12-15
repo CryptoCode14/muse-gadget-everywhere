@@ -86,7 +86,7 @@ class SettingsActivity : Activity() {
         content.addView(Ui.primaryButton(this, getString(R.string.save_settings)).apply {
             setOnClickListener {
                 val save = {
-                    val result = JSONObject()
+                    val result = JSONObject(config.toString()) // preserve onboarding/wake keys
                     textFields.forEach { (key, view) ->
                         val value = view.text.toString().trim()
                         if (value.isNotEmpty()) result.put(key, value)

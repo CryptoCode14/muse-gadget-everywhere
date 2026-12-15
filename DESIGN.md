@@ -1,0 +1,201 @@
+# DESIGN.md — Muse Gadget Everywhere design system
+
+This is law for every screen in this fork. New pages are built from the
+tokens and components below; one-off styling is a bug. If a screen needs
+something the system does not have, extend the system here first, then
+use it. Reference implementation: `Ui.kt` + `res/values/colors.xml` +
+`res/drawable/*`. Screenshots for every screen live in CI artifacts
+(`screenshots` workflow) and are reviewed against this file before release.
+
+## 1. Principles
+
+1. **10-foot first.** Readable from a couch, operable with a d-pad, no
+   touch assumptions. Phones get the same world, stacked.
+2. **One world.** Dark stage, blue accent, cards. Every screen looks like
+   the same product; no per-screen palettes or fonts.
+3. **Honest states.** Loading, empty, error, and success are designed
+   states with plain-language recovery — never a blank screen, a dead
+   button, or placeholder text.
+4. **Focus is the cursor.** On TV the focused element must be obvious
+   from across the room.
+5. **Fewer steps.** Sensible defaults, skippable setup, back always
+   goes back one step.
+
+## 2. Color tokens (`res/values/colors.xml`)
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| `bg` | `#101014` | App background / stage |
+| `surface` | `#1B1D24` | Card fill |
+| `surface_hi` | `#262932` | Focused/selected fill, nav selected |
+| `line` | `#2C2F3A` | Hairline borders |
+| `accent` | `#6EB4FF` | Brand blue: primary actions, focus ring, links |
+| `accent_ink` | `#0A1626` | Text on accent |
+| `ink` | `#F2F3F5` | Primary text |
+| `ink_dim` | `#9BA0AE` | Secondary text, help, labels |
+| `ok` | `#4ADE80` | Ready / connected / success |
+| `warn` | `#FBBF24` | Needs attention, not-yet states |
+| `bad` | `#F87171` | Errors only |
+
+Rules: never hardcode a hex in Kotlin or layouts — reference a token.
+Status color is never the only signal; pair it with text ("Ready ✓",
+"Not yet"). Contrast: body text `ink`/`ink_dim` on `bg`/`surface` only;
+`accent` text only on `bg`/`surface`, never on `surface_hi` for body copy.
+
+## 3. Typography
+
+System sans (default typeface), bold for titles/buttons. Sizes in sp so
+TV density and user font scale both apply.
+
+| Role | Size | Weight | Color |
+| --- | --- | --- | --- |
+| Screen title (`twoToneTitle`) | 28–34sp | Bold | `ink` + `accent` word |
+| Section title (`sectionTitle`) | 16sp | Bold | `ink` |
+| Body / help (`bodyText`) | 15–17sp | Regular | `ink` / `ink_dim` |
+| Button label | 15–16sp | Bold | `accent_ink` / `ink` |
+| Status row label/value | 15sp | Regular / mono value | `ink_dim` / `ink` |
+| Mono block (diagnostics) | 13.5sp | Mono | `ink` |
+| Caption / footer | 12–14sp | Regular | `ink_dim` |
+
+Minimum readable size on TV is 13sp; nothing user-facing below that.
+Line spacing: body text gets +4dp leading. Titles are accessibility
+headings. No all-caps button labels (`isAllCaps=false`).
+
+## 4. Spacing grid
+
+4dp base grid; use 4/8/12/16/20/24/32/40/48 only.
+
+| Context | Value |
+| --- | --- |
+| Screen padding (wide TV) | 40dp sides, 24dp top/bottom |
+| Screen padding (narrow) | 16dp sides, 8dp top/bottom |
+| Content column max width | 680dp, centered |
+| Card padding | 20dp sides, 16dp top/bottom |
+| Card corner radius | 16dp |
+| Gap between stacked actions | 8dp |
+| Section title top padding | 20dp, 8dp below |
+| Status row vertical padding | 5dp |
+| Button min height | 52dp (touch + d-pad target) |
+| Button horizontal padding | 16dp |
+
+## 5. Components
+
+### Buttons (`Ui.primaryButton` / `Ui.secondaryButton`)
+- Primary: accent fill, `accent_ink` bold label — one per screen region,
+  the obvious next step. Secondary: dark fill, hairline border, `ink`.
+- Backgrounds are state selectors (`btn_primary_states`,
+  `btn_secondary_states`) inside a ripple. Focused state: 3dp accent
+  border + `surface_hi` lift. Plus focus scale 1.03 and 6dp elevation,
+  animated 120ms. All three signals together; never scale alone.
+- Labels are verbs in plain language ("Start setup", "Open pairing").
+  Max 2 lines; if a label needs more, shorten the label.
+- `Ui.actions` lays buttons in a row when they fit, stacks vertically
+  when they don't or font scale > 1.2. Never clip a label.
+
+### Cards (`Ui.card`)
+`surface` fill, 1dp `line` border, 16dp radius, padding per §4. Cards
+group one idea: a status, a permission, a form. Cards are not buttons
+unless they contain one.
+
+### Status rows (`Ui.statusRow`)
+Optional 9dp status dot (`ok`/`warn`/`bad`), label left in `ink_dim`,
+value right in mono `ink`. Live values update in place; the row never
+changes height when a value changes.
+
+### Inputs (`Ui.field`)
+Secondary-button surface, 16sp `ink`, `ink_dim` hint = the label,
+52dp min height, 14dp padding, focus scale 1.02. Every field has a
+visible label above it wired with `labelFor`; hint alone is not a label.
+Validation errors go on the field (`error=`) and focus moves to it.
+
+### Navigation (ControlActivity)
+Wide (≥840dp): left rail 180dp, icon + label rows, selected = accent
+text/icon on `surface_hi`, focused = 3dp accent ring. Narrow: bottom
+bar, icon over label. Focus order is rail → content, top → bottom.
+Page switches preserve field values and scroll to top.
+
+### Progress (wizard)
+"Step N of M" caption + horizontal bar, accent on `line`. Back is a
+secondary button and hardware BACK; skip is offered on every optional
+step; primary is always the last, focused action, scrolled into view.
+
+### Call screen
+Avatar card 420dp square centered (placeholder text until video),
+status line with live region, level meter 420×10dp, actions
+Start / Mute / End. Mic state is always visible in words. Captions
+absence is stated, not faked.
+
+## 6. Focus & d-pad rules
+
+- Every focusable shows the accent ring; test by traversing the whole
+  screen with only d-pad + OK + BACK.
+- Initial focus: the primary action (wizard, call) or current nav item
+  (control). Never nothing-focused on open.
+- Focus must scroll into view (`requestRectangleOnScreen`) after
+  programmatic focus changes.
+- BACK: wizard → previous step; call → end call then leave; elsewhere
+  → default. BACK never silently discards typed input.
+- No focus traps: from any element, d-pad can reach every other element
+  or BACK exits the region.
+
+## 7. Motion
+
+120ms focus scale/elevation only. No entrance animations, no parallax,
+nothing that delays input. Respect disabled-animations in tests.
+
+## 8. Iconography
+
+Vector drawables in `res/drawable/ic_*.xml`, 22dp in nav, tinted with
+the label color (`accent` selected, `ink_dim` otherwise). One icon per
+destination, reused everywhere that destination appears. No emoji as
+UI icons; status dots and ✓ in text are the only glyphs.
+
+## 9. States & copy
+
+- Loading: say what is happening ("Connecting…", "Working…") and disable
+  the triggering buttons; re-enable on completion, success or failure.
+- Empty: name the empty thing and the next action ("No saved scenes
+  yet. Add a message and scene ID above, then save your first scene.").
+- Error: plain language + recovery ("Microphone test failed: …",
+  "Grant microphone permission above, then test again."). Raw exception
+  text only in details/diagnostics, never as the headline.
+- Success: confirm in place (checkmark, status text), don't navigate
+  away without telling the user.
+- Copy is short, concrete, no jargon, no placeholder/lorem text ever.
+  Every string lives in `strings.xml`.
+
+## 10. Do / Don't
+
+Do: `Ui.primaryButton(this, getString(R.string.setup_start))`, tokens,
+8dp gaps, status row with dot + words, skip on optional steps.
+Don't: hardcoded hex/dp off-grid, a second primary button competing in
+the same card, text below 13sp, color-only status, a button that does
+nothing, a screen that requires touch, BACK that exits a wizard.
+
+## 11. Contrast, truncation, disabled, overscan
+
+Measured contrast (WCAG): `ink` on `bg` 17.1:1, `ink` on `surface`
+15.2:1, `ink_dim` on `bg` 7.3:1, `ink_dim` on `surface` 6.4:1,
+`accent` on `bg` 8.7:1, `accent_ink` on `accent` 8.3:1. Gate: body
+text pairs ≥ 4.5:1, large text/UI ≥ 3:1; a new token pair must be
+measured and added here before use.
+
+Truncation: screen/section titles and status values are single-line,
+ellipsize=end; help/body wraps fully (scroll beats truncation on TV);
+button labels max 2 lines, never ellipsize mid-verb — shorten the label.
+
+Disabled: 38% opacity, no accent ring, no scale, no ripple; d-pad
+traversal skips disabled controls. Pressed: `surface_hi` fill + 1dp
+accent border (nav) / ripple (buttons).
+
+Overscan: wide-TV screens keep ≥40dp side padding and consume window
+insets (`fitsSystemWindows`); critical content and focus rings never
+sit in the outer 5% of the panel. Verify at 1080p; 4K scales by density.
+
+## 12. QA gate
+
+Before release: lint clean, Python unit tests green, `screenshots`
+workflow artifact reviewed screen-by-screen against this file (padding,
+alignment, truncation, focus ring, contrast), crash-path audit
+(rotation/resize, service restart, reboot, network loss, token missing).
+Fix, re-screenshot, keep before/after in the QA folder.

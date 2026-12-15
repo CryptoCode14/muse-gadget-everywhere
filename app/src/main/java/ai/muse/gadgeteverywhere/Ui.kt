@@ -35,14 +35,14 @@ object Ui {
 
     /** Two-tone brand title: [a] in ink, [b] in accent. */
     fun twoToneTitle(context: Context, a: String, b: String, sizeSp: Float): TextView {
-        val title = SpannableString("$a $b")
+        val title = SpannableString(if (b.isEmpty()) a else "$a $b")
         title.setSpan(
             ForegroundColorSpan(context.brand(R.color.ink)),
             0, a.length, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
         title.setSpan(
             ForegroundColorSpan(context.brand(R.color.accent)),
-            a.length + 1, title.length, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE,
+            minOf(a.length + 1, title.length), title.length, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
         return TextView(context).apply {
             text = title
@@ -80,6 +80,11 @@ object Ui {
             )
             maxLines = 2
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
+            setOnFocusChangeListener { view, focused ->
+                view.animate().scaleX(if (focused) 1.03f else 1f)
+                    .scaleY(if (focused) 1.03f else 1f).setDuration(120).start()
+                view.elevation = if (focused) context.dp(6).toFloat() else 0f
+            }
         }
     }
 
@@ -104,6 +109,10 @@ object Ui {
         setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
         isSingleLine = !multiline
         if (multiline) { minLines = 2; maxLines = 5; gravity = Gravity.TOP }
+        setOnFocusChangeListener { view, focused ->
+            view.animate().scaleX(if (focused) 1.02f else 1f)
+                .scaleY(if (focused) 1.02f else 1f).setDuration(120).start()
+        }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
     }
 

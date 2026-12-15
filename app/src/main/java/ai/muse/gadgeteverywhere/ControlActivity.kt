@@ -54,6 +54,11 @@ class ControlActivity : Activity() {
     @android.annotation.SuppressLint("UseCompatLoadingForDrawables")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if (!AppSettings.read(this).optBoolean("onboarding_done", false)) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
         page = state?.getInt("page") ?: 0
         message = state?.getString("message") ?: getString(R.string.demo_message)
         mediaUrl = state?.getString("url") ?: ""
@@ -248,6 +253,7 @@ class ControlActivity : Activity() {
     private fun device() {
         heading(R.string.nav_device, R.string.device_help)
         content.addView(Ui.actions(this, action(R.string.settings_title, true, false) { startActivity(Intent(this, SettingsActivity::class.java)) }, action(R.string.diagnostics, command = false) { startActivity(Intent(this, ProbeActivity::class.java)) }))
+        content.addView(Ui.actions(this, action(R.string.setup_title, command = false) { startActivity(Intent(this, OnboardingActivity::class.java)) }, action(R.string.call_title, command = false) { CallActivity.start(this) }))
         content.addView(Ui.sectionTitle(this, getString(R.string.device_tools)))
         content.addView(Ui.actions(this, action(R.string.voice_title) { run("voice.listen") }, action(R.string.camera_title) { run("camera.capture") }))
         content.addView(Ui.actions(this, action(R.string.control_sensors) { run("sensors.read") }, action(R.string.control_apps) { listApps() }))

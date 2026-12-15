@@ -1,0 +1,63 @@
+name: screenshots
+
+# QA gate: render every main screen on an Android TV-class emulator and
+# publish the PNGs as a build artifact for visual review before release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/src/main/java/**"
+      - "app/src/main/res/**"
+      - "app/src/androidTest/**"
+      - ".github/workflows/screenshots.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Build debug APK + test APK (x86_64 emulator)
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Run screenshot test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: tv_1080p
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class ai.muse.gadgeteverywhere.ScreenshotTest ai.muse.gadgeteverywhere.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.log
+            grep -q "OK (" instrument.log
+            mkdir -p screenshots
+            adb pull /sdcard/Android/data/ai.muse.gadgeteverywhere/files/screenshots/. screenshots/ || true
+            ls -la screenshots/
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-screenshots
+          path: screenshots/
+          if-no-files-found: warn

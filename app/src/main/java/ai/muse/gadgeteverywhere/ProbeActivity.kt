@@ -152,7 +152,7 @@ class ProbeActivity : Activity() {
     private fun footer(): View {
         return TextView(this).apply {
             text = packageName
-            textSize = 12f
+            textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(Ui.run { brand(R.color.ink_faint) })
             layoutParams = cardMargin()
