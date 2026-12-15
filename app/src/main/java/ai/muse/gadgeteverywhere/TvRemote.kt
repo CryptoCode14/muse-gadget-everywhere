@@ -277,6 +277,8 @@ class TvRemote(private val context: Context) {
             context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
 
+    // Guarded by btPermission() check in bluetooth(); lint cannot see it.
+    @android.annotation.SuppressLint("MissingPermission")
     fun bluetooth(params: JSONObject): JSONObject {
         val adapter = adapter() ?: return result("unsupported", "reason" to "no Bluetooth adapter")
         if (!btPermission()) {
@@ -321,9 +323,13 @@ class TvRemote(private val context: Context) {
         }
     }
 
+    // Guarded by btPermission() check in bluetooth(); lint cannot see it.
+    @android.annotation.SuppressLint("MissingPermission")
     private fun safeName(device: BluetoothDevice): String =
         try { device.name ?: device.address } catch (_: SecurityException) { device.address }
 
+    // Guarded by btPermission() check in bluetooth(); lint cannot see it.
+    @android.annotation.SuppressLint("MissingPermission")
     private fun connectedAddresses(): Set<String> {
         val out = mutableSetOf<String>()
         try {
@@ -337,6 +343,8 @@ class TvRemote(private val context: Context) {
     }
 
     /** Best-effort hidden-API profile connect. Returns false when Android refuses. */
+    // Guarded by btPermission() check in bluetooth(); lint cannot see it.
+    @android.annotation.SuppressLint("MissingPermission")
     private fun profileConnect(device: BluetoothDevice, connect: Boolean): Boolean {
         val adapter = adapter() ?: return false
         var done = false
