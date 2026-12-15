@@ -105,9 +105,8 @@ object AvatarPip {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) return false
         val app = context.applicationContext
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val heightDp = 240
-        val widthDp = (heightDp * AvatarRenderer.sourceWidth / AvatarRenderer.sourceHeight)
-            .coerceIn(90, 220)
+        val heightDp = 168 // circular PiP (DESIGN.md v2), portrait source center-crops in circle
+        val widthDp = 168
         val texture = TextureView(app).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
             surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -121,8 +120,8 @@ object AvatarPip {
             }
         }
         val box = FrameLayout(app).apply {
-            setBackgroundResource(R.drawable.card)
-            Ui.run { roundedClip(Ui.CARD_RADIUS_DP) }
+            background = Ui.ringDrawable(app, R.color.accent)
+            Ui.run { circularClip() }
             elevation = app.dp(8).toFloat()
             addView(texture)
             setOnClickListener { CallActivity.start(app) }

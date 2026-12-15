@@ -47,6 +47,28 @@ object Ui {
         clipToOutline = true
     }
 
+    /** Circular mask (avatar, DESIGN.md v2): oval outline, no visible
+     *  rectangular box. Ring/glow is a sibling/background drawable so
+     *  clipToOutline never cuts it. */
+    fun View.circularClip() {
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val d = minOf(view.width, view.height)
+                val x = (view.width - d) / 2; val y = (view.height - d) / 2
+                outline.setOval(x, y, x + d, y + d)
+            }
+        }
+        clipToOutline = true
+    }
+
+    /** State ring drawable: transparent fill, colored stroke. */
+    fun ringDrawable(context: Context, colorRes: Int, strokeDp: Int = 3): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0x00000000)
+            setStroke(context.dp(strokeDp), context.brand(colorRes))
+        }
+
     /** Focus scale must never be clipped by an ancestor: every
      *  container we build opts out of child/padding clipping. */
     fun ViewGroup.noClip() {

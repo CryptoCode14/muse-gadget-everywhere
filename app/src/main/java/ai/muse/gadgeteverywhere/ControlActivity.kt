@@ -187,12 +187,33 @@ class ControlActivity : Activity() {
         content.addView(edit)
         return edit
     }
+    /** DESIGN.md v2 voice-first home: circular avatar + listening
+     *  state + Talk + example commands. No chat/typing UI; the rail
+     *  is secondary. Token-light: no polling beyond connection state. */
     private fun home() {
-        heading(R.string.home_title, R.string.home_intro)
-        val statusPanel = Ui.card(this)
-        homeState = Ui.bodyText(this, 22f).also { statusPanel.addView(it) }
-        homeHelp = text(R.string.home_stopped_help).also { it.setPadding(0, dp(6), 0, dp(8)); statusPanel.addView(it) }
-        serviceButton = action(R.string.probe_start_service, true, false) {
+        val avatar = android.widget.FrameLayout(this).apply { Ui.run { noClip() }
+            background = Ui.ringDrawable(this@ControlActivity, R.color.accent)
+            layoutParams = LinearLayout.LayoutParams(dp(168), dp(168)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8); bottomMargin = dp(12)
+            }
+            addView(Ui.bodyText(this@ControlActivity, 44f).apply {
+                text = "M"; gravity = Gravity.CENTER
+                setTextColor(getColor(R.color.accent))
+                layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
+            })
+        }
+        content.addView(avatar)
+        homeState = Ui.bodyText(this, 20f).also {
+            it.gravity = Gravity.CENTER_HORIZONTAL; content.addView(it)
+        }
+        homeHelp = text(R.string.home_voice_help).also {
+            it.gravity = Gravity.CENTER_HORIZONTAL
+            it.setPadding(0, dp(6), 0, dp(10)); content.addView(it)
+        }
+        content.addView(action(R.string.home_talk, true, false) {
+            CallActivity.start(this, autoStart = true)
+        })
+        serviceButton = action(R.string.probe_start_service, false, false) {
             if (GadgetService.lastState in listOf("stopped", "error")) {
                 val missing = Startup.missingPermissions(this, Startup.NOTIFICATION_PERMISSIONS)
                 if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 2)
@@ -200,13 +221,11 @@ class ControlActivity : Activity() {
             } else GadgetService.stop(this)
             updateConnection()
         }
-        statusPanel.addView(Ui.actions(this, serviceButton!!, action(R.string.home_pair, command = false) { startActivity(Intent(this, PairActivity::class.java)) }))
-        content.addView(statusPanel)
+        content.addView(Ui.actions(this, serviceButton!!,
+            action(R.string.home_pair, command = false) {
+                startActivity(Intent(this, PairActivity::class.java)) }))
         content.addView(Ui.sectionTitle(this, getString(R.string.home_try)))
-        content.addView(text(R.string.home_try_help))
-        content.addView(action(R.string.home_try_card, command = false) { selectPage(1) })
-        content.addView(Ui.sectionTitle(this, getString(R.string.home_cloud)))
-        content.addView(text(R.string.home_cloud_help))
+        content.addView(text(R.string.home_examples))
     }
     private fun display() {
         heading(R.string.control_display, R.string.display_help)

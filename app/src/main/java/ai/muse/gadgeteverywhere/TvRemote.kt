@@ -414,6 +414,9 @@ class TvRemote(private val context: Context) {
     private val secureReadKeys = mapOf(
         "screensaver_enabled" to "screensaver_enabled",
         "screensaver_timeout_ms" to "screensaver_activate_on_sleep",
+        "display_color_mode" to "display_color_mode",
+        "night_display_activated" to "night_display_activated",
+        "night_display_auto_mode" to "night_display_auto_mode",
     )
 
     fun settings(params: JSONObject): JSONObject {
@@ -573,7 +576,8 @@ class TvRemote(private val context: Context) {
         return result("unsupported", "reason" to "no search handler on this TV")
     }
 
-    fun inputs(): JSONObject {
+    fun inputs(params: JSONObject = JSONObject()): JSONObject {
+        if (params.optString("action") == "switch") return switchInput(params)
         val list = JSONArray()
         try {
             val manager = context.getSystemService(Context.TV_INPUT_SERVICE)
@@ -589,8 +593,56 @@ class TvRemote(private val context: Context) {
         return result(
             if (list.length() > 0) "confirmed" else "unsupported",
             "inputs" to list,
-            "note" to "listing only; switching HDMI input has no public API on stock Google TV",
+            "note" to "action=switch with input_id or label (e.g. HDMI1) attempts the tv:// passthrough intent",
         )
+    }
+
+    /** HDMI switch: no public API; best public path is ACTION_VIEW on
+     *  the TvContract passthrough URI for the input. Some TCL builds
+     *  honor it, some ignore it — dispatched, never claimed confirmed. */
+    fun switchInput(params: JSONObject): JSONObject {
+        val manager = context.getSystemService(Context.TV_INPUT_SERVICE)
+            as? android.media.tv.TvInputManager
+        val wanted = params.optString("input_id").ifEmpty { params.optString("label") }
+        val info = manager?.tvInputList?.firstOrNull {
+            it.id == wanted ||
+                it.loadLabel(context)?.toString()?.contains(wanted, true) == true ||
+                (wanted.contains("HDMI", true) && it.type ==
+                    android.media.tv.TvInputInfo.TYPE_HDMI &&
+                    it.loadLabel(context)?.toString()?.contains(
+                        wanted.filter { c -> c.isDigit() }) == true)
+        } ?: return result("unsupported", "reason" to "input not found: $wanted",
+            "inputs" to inputs().optJSONArray("inputs"))
+        val uri = android.media.tv.TvContract.buildChannelUriForPassthroughInput(info.id)
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            result("dispatched", "input_id" to info.id,
+                "label" to info.loadLabel(context)?.toString(),
+                "note" to "passthrough intent sent; TCL may ignore it — check the screen")
+        } catch (e: Exception) {
+            result("unsupported", "input_id" to info.id,
+                "reason" to "no handler for passthrough intent: ${e.javaClass.simpleName}")
+        }
+    }
+
+    fun record(params: JSONObject): JSONObject {
+        return when (val action = params.optString("action", "status")) {
+            "status" -> result("confirmed", "recording" to RecordActivity.recording,
+                "last_file" to RecordActivity.lastFile,
+                "note" to "DRM/HDMI content records black")
+            "start" -> {
+                RecordActivity.start(context)
+                result("dispatched",
+                    "note" to "consent prompt opened on TV; recording starts after Allow. DRM/HDMI black.")
+            }
+            "stop" -> {
+                val file = RecordActivity.lastFile
+                RecordActivity.stop()
+                result("confirmed", "recording" to false, "file" to file)
+            }
+            else -> throw IllegalArgumentException("unknown record action: $action")
+        }
     }
 
     fun displayInfo(): JSONObject {
@@ -661,7 +713,9 @@ class TvRemote(private val context: Context) {
             if (detector == "needs_model") "needs_grant" else "confirmed",
             "phrase" to phrase,
             "enabled" to config.optBoolean("wake_enabled", false),
-            "detector" to detector,
+            "detector" to if (detector == "sdk_hey_muse") "vad_trigger" else detector,
+            "detector_note" to "SDK native Hey Muse detector not bundled for Android yet; " +
+                "sustained-speech VAD trigger with visible indicator until model lands",
             "model_slot" to "files/wake/model.pte",
             "note" to if (detector == "needs_model")
                 "train a model for this phrase (docs/WAKE-PHRASE.md) and place it in the model slot"

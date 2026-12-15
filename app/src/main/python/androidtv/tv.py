@@ -307,7 +307,12 @@ TV_COMMAND_SPECS.update({
         "Open a YouTube video by id or a search query.",
         {}, {"video_id": _f("string", "YouTube video id."),
              "query": _f("string", "Search query instead of video_id.")}),
-    "tv.inputs": _spec("List TV inputs (listing only; HDMI switching has no public API)."),
+    "tv.inputs": _spec("List TV inputs; action=switch + label/input_id attempts HDMI passthrough (dispatched, TCL may ignore).",
+        {}, {"action": _f("string", "list or switch."),
+             "label": _f("string", "e.g. HDMI1."),
+             "input_id": _f("string", "Exact TvInput id.")}),
+    "tv.record": _spec("Screen record via MediaProjection: start opens consent prompt on TV, stop/status. DRM/HDMI records black.",
+        {"action": _f("string", "start, stop, status.")}),
     "tv.display": _spec("Display resolution, refresh rate, HDR types."),
     "tv.audio_route": _spec(
         "Audio outputs list; set communication device by id (API 31+).",
@@ -364,7 +369,7 @@ _NATIVE_TV = {
     "tv.foreground", "tv.bluetooth", "tv.settings", "tv.media_session",
     "tv.app_close", "tv.search", "tv.inputs", "tv.display", "tv.audio_route",
     "tv.health", "tv.wol", "tv.timer", "tv.notifications", "tv.screenshot",
-    "tv.tap_text", "tv.wake",
+    "tv.tap_text", "tv.wake", "tv.record",
 }
 
 _CONFIRM_RULES = {

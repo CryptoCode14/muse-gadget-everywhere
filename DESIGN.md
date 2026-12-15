@@ -230,3 +230,16 @@ buttons never overlap or touch (≥4dp gap). Screenshots verified at
 TV tokens (Phase 8 downscale): button 42dp min height / 13.5sp, card
 padding 16×12dp, content column 560dp, rail 156dp, row gap 12dp,
 titles ×0.82 and body ×0.85 on wide screens.
+
+## v2 voice-first (Phase 10, Westin Dec 14)
+Home is live voice mode, not a control panel: circular avatar +
+listening state + Talk + example commands; rail secondary; no
+chat/typing UI. Avatar is circular-masked (oval outline clip), no
+rectangular box, state ring: accent=listening/thinking, green=
+speaking (level), dim=idle/muted. Corner PiP is the same circular
+avatar, 168dp, tap returns to call. Wake listening shows a visible
+indicator overlay whenever the mic is on; detector status is honest
+(VAD trigger until SDK native model bundles). Volume changes fade.
+QA: TCL panel profile (1080p, panel density), overlap/touching +
+focus-traversal automated checks, every screen screenshot-reviewed;
+emulator-only QA is not proof.

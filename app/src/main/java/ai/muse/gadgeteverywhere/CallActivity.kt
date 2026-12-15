@@ -67,7 +67,8 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         root.addView(status)
         avatarBox = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
-            setBackgroundResource(R.drawable.card)
+            // DESIGN.md v2: circular avatar, state ring, no rectangular box.
+            background = Ui.ringDrawable(this@CallActivity, R.color.accent)
             layoutParams = avatarParams()
         }
         // Resize to the decoded format's true aspect when it arrives:
@@ -83,6 +84,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         })
         texture = TextureView(this).apply {
             layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
+            Ui.run { circularClip() }
             surfaceTextureListener = this@CallActivity
         }
         avatarBox.addView(texture)
@@ -138,10 +140,11 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun avatarParams(): LinearLayout.LayoutParams {
-        val maxH = minOf(380, (resources.configuration.screenHeightDp * 0.52).toInt())
-        val w = (maxH * AvatarRenderer.sourceWidth / AvatarRenderer.sourceHeight)
-            .coerceIn(120, 320)
-        return LinearLayout.LayoutParams(dp(w), dp(maxH)).apply {
+        // Circle diameter; portrait source fills the circle (center crop
+        // by the oval mask), aspect of the face itself is preserved
+        // because the texture view is square and source is portrait.
+        val d = minOf(320, (resources.configuration.screenHeightDp * 0.46).toInt())
+        return LinearLayout.LayoutParams(dp(d), dp(d)).apply {
             gravity = android.view.Gravity.CENTER_HORIZONTAL
             topMargin = dp(12)
         }
@@ -200,6 +203,13 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
                 if (payload != null) {
                     val state = payload.optString("state")
                     val nowLive = state in setOf("active", "connected", "in_call", "connecting", "starting", "live")
+                    avatarBox.background = Ui.ringDrawable(this@CallActivity, when {
+                        CallAudio.muted -> R.color.line
+                        state in setOf("connecting", "starting") -> R.color.accent
+                        nowLive && payload.optInt("level_rms") > 800 -> R.color.ok
+                        nowLive -> R.color.accent
+                        else -> R.color.line
+                    })
                     if (nowLive != live) {
                         live = nowLive; updateButtons()
                         if (!live) { // clean idle: no frozen avatar frame
