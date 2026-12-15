@@ -120,6 +120,22 @@ class SettingsActivity : Activity() {
         toggle("volume_fade", R.string.settings_volume_fade)
         toggle("notify_muse", R.string.notify_muse)
         toggle("developer", R.string.developer_mode)
+        content.addView(Ui.actions(this,
+            Ui.secondaryButton(this, getString(R.string.settings_backup)).apply {
+                setOnClickListener {
+                    try { Health.writeBackup(this@SettingsActivity)
+                        Toast.makeText(this@SettingsActivity, R.string.settings_backup_done, Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(this@SettingsActivity, R.string.settings_save_failed, Toast.LENGTH_LONG).show() }
+                } },
+            Ui.secondaryButton(this, getString(R.string.settings_restore)).apply {
+                setOnClickListener {
+                    val ok = try { Health.restoreBackup(this@SettingsActivity) } catch (_: Exception) { false }
+                    Toast.makeText(this@SettingsActivity,
+                        if (ok) R.string.settings_restore_done else R.string.settings_restore_none,
+                        Toast.LENGTH_LONG).show()
+                    if (ok) recreate()
+                } }))
         content.addView(Ui.primaryButton(this, getString(R.string.save_settings)).apply {
             setOnClickListener {
                 val save = {

@@ -50,6 +50,7 @@ class GadgetService : Service() {
     private var state = "starting"
     private val playing = mutableSetOf<String>()
     @Volatile private var destroyed = false
+    private var errorRetries = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onCreate() {
@@ -93,7 +94,19 @@ class GadgetService : Service() {
             lastState = "error"
             // Stack traces can embed command parameters. Report the class only.
             Log.e("GadgetService", "Runtime stopped: ${e.javaClass.simpleName}")
-            Handler(Looper.getMainLooper()).post { setState("error") }
+            Handler(Looper.getMainLooper()).post {
+                setState("error")
+                // Reconnect resilience: bounded backoff restart of the
+                // runtime thread; never an infinite crash loop.
+                if (!destroyed && errorRetries < 3) {
+                    errorRetries++
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        if (!destroyed && runner?.isAlive != true) {
+                            runner = Thread({ runLoop(startId) }, "musegadget").apply { start() }
+                        }
+                    }, 5_000L * errorRetries)
+                }
+            }
         } finally {
             stopSelf(startId)
         }
@@ -102,6 +115,7 @@ class GadgetService : Service() {
         if (state == value || destroyed) return
         state = value
         lastState = value
+        if (value == "connected") errorRetries = 0
         foreground()
     }
     private fun foreground() {

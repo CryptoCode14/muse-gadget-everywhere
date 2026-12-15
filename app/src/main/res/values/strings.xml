@@ -349,4 +349,14 @@
     <string name="sensitivity_high">High</string>
     <string name="sensitivity_low">Low</string>
     <string name="settings_volume_fade">Fade volume changes</string>
+    <string name="settings_backup">Back up settings</string>
+    <string name="settings_restore">Restore settings</string>
+    <string name="settings_backup_done">Settings backed up (secrets excluded).</string>
+    <string name="settings_restore_done">Settings restored.</string>
+    <string name="settings_restore_none">No backup found yet.</string>
+    <string name="probe_section_health">Health</string>
+    <string name="probe_health_score">Health score</string>
+    <string name="probe_uptime">App uptime</string>
+    <string name="probe_last_crash">Last crash</string>
+    <string name="probe_no_crash">None recorded</string>
 </resources>

@@ -41,6 +41,28 @@ class ProbeActivity : Activity() {
         })
         content.addView(actionsRow())
         content.addView(setupRow())
+        val healthCard = section(content, getString(R.string.probe_section_health))
+        val freePct = try {
+            val stat = android.os.StatFs(filesDir.absolutePath)
+            (100 * stat.availableBytes / stat.totalBytes).toInt()
+        } catch (_: Exception) { 0 }
+        val (crashClass, crashMs) = Health.lastCrash(this)
+        val recentCrash = crashMs > 0 && System.currentTimeMillis() - crashMs < 86_400_000
+        val score = Health.score(
+            GadgetService.lastState == "connected",
+            GadgetService.lastState != "unpaired",
+            android.provider.Settings.canDrawOverlays(this),
+            MuseAccessibilityService.instance != null,
+            true, checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED,
+            freePct, recentCrash)
+        healthCard.addView(Ui.statusRow(this, getString(R.string.probe_health_score),
+            "$score/100 · ${Health.label(score)}",
+            getColor(if (score >= 70) R.color.ok else R.color.warn)).first)
+        healthCard.addView(Ui.statusRow(this, getString(R.string.probe_uptime),
+            "${(System.currentTimeMillis() - GadgetApplication.startedMs) / 1000}s").first)
+        healthCard.addView(Ui.statusRow(this, getString(R.string.probe_last_crash),
+            if (crashClass.isEmpty()) getString(R.string.probe_no_crash) else crashClass).first)
         deviceCard = section(content, getString(R.string.probe_section_device))
         btCard = section(content, getString(R.string.probe_section_bluetooth))
         prereqCard = section(content, getString(R.string.probe_section_prereqs))
