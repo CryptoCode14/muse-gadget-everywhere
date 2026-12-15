@@ -13,19 +13,32 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * QA gate: launches every main screen on an emulator/device and saves a
- * PNG per screen to the app's external files dir (screenshots/), which CI
- * pulls as a build artifact for visual review. Also asserts each screen
- * actually reaches the resumed state instead of crashing on open.
+ * QA gate: launches every main screen and state on an emulator/device and
+ * saves a PNG per screen to the app's external files dir (screenshots/),
+ * which CI pulls as a build artifact for pixel review against DESIGN.md.
+ * Also asserts each screen reaches the resumed state instead of crashing.
+ *
+ * Covered: onboarding steps 0-5 (welcome, pair, permissions ungranted,
+ * mic test, wake setup, done), control pages 0-4 (home, display, media,
+ * scenes empty, device), pair, settings, diagnostics, call idle.
+ * Not coverable here (needs running service / on-TV): display card and
+ * ambient rendering, call listening/speaking with live audio, permission
+ * checklist granted state (emulator grants differ per image).
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenshotTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    private fun capture(name: String, activity: Class<out Activity>, prepare: (() -> Unit)? = null) {
+    private fun capture(
+        name: String,
+        activity: Class<out Activity>,
+        extras: Map<String, Int> = emptyMap(),
+        prepare: (() -> Unit)? = null,
+    ) {
         prepare?.invoke()
         val intent = Intent(context, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        extras.forEach { (key, value) -> intent.putExtra(key, value) }
         val monitor = instrumentation.addMonitor(activity.name, null, false)
         context.startActivity(intent)
         val launched = instrumentation.waitForMonitorWithTimeout(monitor, 15_000)
@@ -43,22 +56,36 @@ class ScreenshotTest {
         SystemClock.sleep(400)
     }
 
+    private fun onboardingDone(done: Boolean) {
+        val config = AppSettings.read(context)
+        config.put("onboarding_done", done)
+        AppSettings.write(context, config)
+    }
+
     @Test
     fun everyScreenRenders() {
-        // Onboarding first (fresh-install path), then mark done for Control.
-        capture("01-onboarding", OnboardingActivity::class.java) {
-            val config = AppSettings.read(context)
-            config.put("onboarding_done", false)
-            AppSettings.write(context, config)
+        val steps = listOf(
+            "01-onboarding-welcome", "02-onboarding-pair",
+            "03-onboarding-permissions", "04-onboarding-mic",
+            "05-onboarding-wake", "06-onboarding-done",
+        )
+        steps.forEachIndexed { index, name ->
+            capture(name, OnboardingActivity::class.java, mapOf("step" to index)) {
+                onboardingDone(false)
+            }
         }
-        capture("02-control", ControlActivity::class.java) {
-            val config = AppSettings.read(context)
-            config.put("onboarding_done", true)
-            AppSettings.write(context, config)
+        val pages = listOf(
+            "07-control-home", "08-control-display", "09-control-media",
+            "10-control-scenes", "11-control-device",
+        )
+        pages.forEachIndexed { index, name ->
+            capture(name, ControlActivity::class.java, mapOf("page" to index)) {
+                onboardingDone(true)
+            }
         }
-        capture("03-pair", PairActivity::class.java)
-        capture("04-settings", SettingsActivity::class.java)
-        capture("05-diagnostics", ProbeActivity::class.java)
-        capture("06-call", CallActivity::class.java)
+        capture("12-pair", PairActivity::class.java)
+        capture("13-settings", SettingsActivity::class.java)
+        capture("14-diagnostics", ProbeActivity::class.java)
+        capture("15-call-idle", CallActivity::class.java)
     }
 }

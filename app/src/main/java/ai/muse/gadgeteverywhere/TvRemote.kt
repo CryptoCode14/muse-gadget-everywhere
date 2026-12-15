@@ -437,6 +437,7 @@ class TvRemote(private val context: Context) {
                     return result("needs_grant", "grant" to "write_settings",
                         "how" to "Settings > Apps > Special app access > Modify system settings > Muse Gadget Everywhere")
                 }
+                require(params.has("value")) { "value is required for settings set" }
                 val value = params.optInt("value", -1)
                 val range = when (key) {
                     "brightness" -> 1..255

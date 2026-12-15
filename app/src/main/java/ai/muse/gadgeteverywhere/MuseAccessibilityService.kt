@@ -143,6 +143,9 @@ class MuseAccessibilityService : AccessibilityService() {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("muse", text))
                 editable.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 ok = editable.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                // Do not leave typed text readable by other apps.
+                if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip()
+                else clipboard.setPrimaryClip(android.content.ClipData.newPlainText("muse", ""))
             } catch (_: Exception) {
                 ok = false
             }

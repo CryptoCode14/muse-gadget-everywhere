@@ -59,7 +59,7 @@ class ControlActivity : Activity() {
             finish()
             return
         }
-        page = state?.getInt("page") ?: 0
+        page = state?.getInt("page") ?: intent.getIntExtra("page", 0)
         message = state?.getString("message") ?: getString(R.string.demo_message)
         mediaUrl = state?.getString("url") ?: ""
         sceneName = state?.getString("sceneName") ?: ""
@@ -293,8 +293,14 @@ class ControlActivity : Activity() {
     private fun run(command: String, params: JSONObject = JSONObject(), after: ((JSONObject) -> Unit)? = null) {
         if (busy) return
         busy = true; commandButtons.forEach { it.isEnabled = false }; feedback(getString(R.string.control_working))
-        LocalClient.execute(this, command, params) { result ->
-            busy = false; commandButtons.forEach { it.isEnabled = true }; show(result); after?.invoke(result)
+        try {
+            LocalClient.execute(this, command, params) { result ->
+                if (isDestroyed) return@execute
+                busy = false; commandButtons.forEach { it.isEnabled = true }; show(result); after?.invoke(result)
+            }
+        } catch (e: Exception) {
+            busy = false; commandButtons.forEach { it.isEnabled = true }
+            feedback(getString(R.string.result_failed, e.message ?: ""))
         }
     }
     private fun show(result: JSONObject) {

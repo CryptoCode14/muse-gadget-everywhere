@@ -32,7 +32,7 @@ class OnboardingActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        step = state?.getInt("step") ?: 0
+        step = state?.getInt("step") ?: intent.getIntExtra("step", 0)
         val (scroll, column) = Ui.screenFrame(this)
         content = column
         setContentView(scroll)
@@ -72,6 +72,8 @@ class OnboardingActivity : Activity() {
         content.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = TOTAL_STEPS
             progress = step + 1
+            progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.line))
             layoutParams = LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(6) }
         })
     }
@@ -104,11 +106,23 @@ class OnboardingActivity : Activity() {
                 setOnClickListener { show(step + 1) }
             })
         }
-        val primary = buttons.last()
-        primary.post {
-            primary.requestFocus()
-            primary.requestRectangleOnScreen(android.graphics.Rect(0, 0, primary.width, primary.height), true)
+        // Focus the first focusable so the heading stays on screen on tall
+        // steps (permissions); d-pad down traverses to the primary action.
+        content.post {
+            val first = findFirstFocusable(content) ?: buttons.last()
+            first.requestFocus()
         }
+    }
+
+    private fun findFirstFocusable(view: android.view.View): android.view.View? {
+        if (view is android.widget.Button || view is android.widget.EditText ||
+            view is android.widget.Switch) return view
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findFirstFocusable(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun show(index: Int) {
@@ -239,6 +253,8 @@ class OnboardingActivity : Activity() {
         }
         micLevel = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.line))
             layoutParams = LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(12) }
         }
         card.addView(micLevel)
