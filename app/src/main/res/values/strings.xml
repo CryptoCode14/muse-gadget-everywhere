@@ -312,4 +312,41 @@
     <string name="setup_guide_mic">Still off. Tap Open settings and choose Allow when the TV asks. Why: the remote/TV microphone for voice calls. Nothing records unless a call is running.</string>
     <string name="setup_guide_bluetooth">Still off. Tap Open settings: you\'ll see Bluetooth settings. Turn Bluetooth on. Why: pairing with the Muse phone app and connecting headphones. Press Back to return here.</string>
     <string name="setup_guide_write_settings">Still off. Tap Open settings: you\'ll see a list of apps. Pick Muse Gadget TV and turn on “Allow modifying system settings”. Why: brightness and screen-timeout control. Press Back to return here.</string>
+    <string name="home_shortcuts">Shortcuts</string>
+    <string name="shortcut_netflix">Netflix</string>
+    <string name="shortcut_youtube">YouTube</string>
+    <string name="shortcut_ambient">Ambient</string>
+    <string-array name="home_example_list">
+        <item>“Turn the volume to 30”</item>
+        <item>“Open Netflix and play my show”</item>
+        <item>“Hey Muse, switch to HDMI 1”</item>
+        <item>“Set a 10 minute timer”</item>
+        <item>“What app is in front?”</item>
+        <item>“Movie night”</item>
+        <item>“Show the ambient dashboard”</item>
+    </string-array>
+    <string name="scene_presets">Presets</string>
+    <string name="scene_custom">Custom scene</string>
+    <string name="scene_movie">Movie night</string>
+    <string name="scene_hockey">Hockey night</string>
+    <string name="scene_wind_down">Wind down</string>
+    <string name="scene_morning">Morning</string>
+    <string name="scene_preset_on">%1$s is on.</string>
+    <string name="device_digest">Digest &amp; health</string>
+    <string name="device_notifications">Notifications</string>
+    <string name="device_health">Health check</string>
+    <string name="device_timer_status">Timer status</string>
+    <string name="device_update">Check for update</string>
+    <string name="settings_voice_avatar">Voice &amp; avatar</string>
+    <string name="settings_corner">Avatar corner</string>
+    <string name="settings_corner_size">Avatar size (dp)</string>
+    <string name="settings_sensitivity">Wake sensitivity</string>
+    <string name="corner_br">Bottom right</string>
+    <string name="corner_bl">Bottom left</string>
+    <string name="corner_tr">Top right</string>
+    <string name="corner_tl">Top left</string>
+    <string name="sensitivity_default">Default</string>
+    <string name="sensitivity_high">High</string>
+    <string name="sensitivity_low">Low</string>
+    <string name="settings_volume_fade">Fade volume changes</string>
 </resources>

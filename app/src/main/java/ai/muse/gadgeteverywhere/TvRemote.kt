@@ -51,6 +51,14 @@ class TvRemote(private val context: Context) {
      *  abrupt jumps replaced with fades, mute included). Cancels any
      *  fade already running. */
     private fun fadeVolumeTo(targetRaw: Int, thenMute: Boolean = false) {
+        // Settings consolidation (Round 2): volume_fade=false = instant.
+        if (!AppSettings.read(context).optBoolean("volume_fade", true)) {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, targetRaw, 0)
+            if (thenMute) audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                android.media.AudioManager.ADJUST_MUTE, 0)
+            return
+        }
         volumeFade?.let { handler.removeCallbacks(it) }
         val step = object : Runnable {
             override fun run() {

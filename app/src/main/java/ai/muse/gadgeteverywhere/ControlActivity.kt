@@ -238,8 +238,31 @@ class ControlActivity : Activity() {
         content.addView(Ui.actions(this, serviceButton!!,
             action(R.string.home_pair, command = false) {
                 startActivity(Intent(this, PairActivity::class.java)) }))
+        // Round 2: app shortcuts + rotating voice examples + clock.
+        content.addView(Ui.sectionTitle(this, getString(R.string.home_shortcuts)))
+        content.addView(Ui.actions(this,
+            action(R.string.shortcut_netflix) { run("tv.launch", JSONObject().put("target", "com.netflix.ninja")) },
+            action(R.string.shortcut_youtube) { run("tv.launch", JSONObject().put("target", "com.google.android.youtube.tv")) },
+            action(R.string.shortcut_ambient) { run("tv.ambient", JSONObject().put("minutes", 30)) }))
         content.addView(Ui.sectionTitle(this, getString(R.string.home_try)))
-        content.addView(text(R.string.home_examples))
+        val examples = resources.getStringArray(R.array.home_example_list)
+        val exampleView = text(R.string.home_examples).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        content.addView(exampleView)
+        var exampleIndex = 0
+        val rotate = object : Runnable {
+            override fun run() {
+                if (page != 0 || isDestroyed) return
+                exampleView.text = examples[exampleIndex % examples.size]
+                exampleIndex++
+                handler.postDelayed(this, 6000)
+            }
+        }
+        handler.post(rotate)
+        val clock = Ui.chip(this, java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date()), R.color.accent)
+        content.addView(clock)
     }
     private fun display() {
         heading(R.string.control_display, R.string.display_help)
@@ -274,8 +297,28 @@ class ControlActivity : Activity() {
             else withUrl { run("tv.cast", JSONObject().put("device", selectedCast).put("action", "play_url").put("url", it)) }
         }))
     }
+    private fun preset(id: String, title: String, volume: Int, sleepMin: Int) {
+        val actions = JSONArray()
+            .put(JSONObject().put("command", "tv.volume").put("params",
+                JSONObject().put("action", "set").put("level", volume)))
+            .put(JSONObject().put("command", "screen.show").put("params",
+                JSONObject().put("title", title).put("text", getString(R.string.scene_preset_on, title))))
+        if (sleepMin > 0) actions.put(JSONObject().put("command", "tv.sleep_timer")
+            .put("params", JSONObject().put("minutes", sleepMin)))
+        run("automation.put", JSONObject().put("id", id).put("actions", actions)) { result ->
+            if (result.optBoolean("ok")) run("automation.run", JSONObject().put("id", id))
+        }
+    }
     private fun scenes() {
         heading(R.string.nav_scenes, R.string.scene_help)
+        content.addView(Ui.sectionTitle(this, getString(R.string.scene_presets)))
+        content.addView(Ui.actions(this,
+            action(R.string.scene_movie, true) { preset("movie_night", getString(R.string.scene_movie), 18, 120) },
+            action(R.string.scene_hockey) { preset("hockey_night", getString(R.string.scene_hockey), 24, 0) }))
+        content.addView(Ui.actions(this,
+            action(R.string.scene_wind_down) { preset("wind_down", getString(R.string.scene_wind_down), 10, 30) },
+            action(R.string.scene_morning) { preset("morning", getString(R.string.scene_morning), 14, 0) }))
+        content.addView(Ui.sectionTitle(this, getString(R.string.scene_custom)))
         messageField = field(R.string.control_message, message, true)
         nameField = field(R.string.scene_name, sceneName)
         intervalField = field(R.string.scene_interval, sceneInterval).apply { inputType = InputType.TYPE_CLASS_NUMBER }
@@ -307,6 +350,13 @@ class ControlActivity : Activity() {
         content.addView(Ui.sectionTitle(this, getString(R.string.device_inspect)))
         content.addView(Ui.actions(this, action(R.string.control_capabilities) { run("device.capabilities") }, action(R.string.control_status) { run("device.status") }))
         content.addView(action(R.string.control_home) { run("home.states") })
+        content.addView(Ui.sectionTitle(this, getString(R.string.device_digest)))
+        content.addView(Ui.actions(this,
+            action(R.string.device_notifications) { run("tv.notifications", JSONObject().put("limit", 10)) },
+            action(R.string.device_health) { run("tv.health") }))
+        content.addView(Ui.actions(this,
+            action(R.string.device_timer_status) { run("tv.timer", JSONObject().put("action", "status")) },
+            action(R.string.device_update) { run("tv.update_check") }))
     }
     private fun resultArea() {
         content.addView(Ui.sectionTitle(this, getString(R.string.result_title)))

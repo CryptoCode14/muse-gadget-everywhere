@@ -9,7 +9,11 @@ import time
 import uuid
 
 SAFE_ACTIONS = frozenset({"screen.show", "screen.clear", "media.play", "media.control", "speech.say",
-                          "speech.stop", "home.call", "mqtt.publish"})
+                          "speech.stop", "home.call", "mqtt.publish",
+                          # Bounded TV scene actions (Round 2 presets):
+                          # volume fades, sleep timer, ambient card,
+                          # kitchen timer. No power/settings/bluetooth.
+                          "tv.volume", "tv.sleep_timer", "tv.ambient", "tv.timer"})
 
 
 class EventStore:

@@ -67,6 +67,41 @@ class SettingsActivity : Activity() {
             toggles[key] = control
             group.addView(control)
         }
+        // Round 2 consolidation: voice/avatar choices up front, plain
+        // values, tap cycles. Saved immediately (no Save hunt).
+        content.addView(Ui.sectionTitle(this, getString(R.string.settings_voice_avatar)))
+        fun cycle(key: String, label: Int, options: List<Pair<String, String>>) {
+            val current = config.optString(key, options[0].first)
+            val shown = options.firstOrNull { it.first == current }?.second ?: current
+            lateinit var row: android.widget.Button
+            row = Ui.choiceRow(this, getString(label), shown) {
+                val idx = options.indexOfFirst { it.first == config.optString(key, options[0].first) }
+                val next = options[(idx + 1) % options.size]
+                when {
+                    next.first.toIntOrNull() != null -> config.put(key, next.first.toInt())
+                    key == "wake_sensitivity_label" -> config.put("wake_sensitivity", when (next.first) {
+                        "low" -> WakeDetector.SENSITIVITY_LOW
+                        "high" -> WakeDetector.SENSITIVITY_HIGH
+                        else -> WakeDetector.SENSITIVITY_DEFAULT })
+                    else -> config.put(key, next.first)
+                }
+                config.put(key, next.first)
+                try { AppSettings.write(this, config) } catch (_: Exception) {}
+                row.text = getString(label) + "   ·   " + next.second + "   ›"
+                row.contentDescription = getString(label) + ", currently " + next.second
+            }
+            content.addView(row)
+        }
+        cycle("avatar_corner", R.string.settings_corner, listOf(
+            "bottom_right" to getString(R.string.corner_br), "bottom_left" to getString(R.string.corner_bl),
+            "top_right" to getString(R.string.corner_tr), "top_left" to getString(R.string.corner_tl)))
+        cycle("avatar_corner_size_dp", R.string.settings_corner_size, listOf(
+            "128" to "128", "168" to "168", "210" to "210", "260" to "260"))
+        // size is stored as int; normalize cycle writes above via listener below
+        cycle("wake_sensitivity_label", R.string.settings_sensitivity, listOf(
+            "default" to getString(R.string.sensitivity_default),
+            "high" to getString(R.string.sensitivity_high),
+            "low" to getString(R.string.sensitivity_low)))
         section(R.string.settings_home, R.string.settings_home_help)
         field("ha_url", R.string.ha_url)
         field("ha_token", R.string.ha_token, true)
@@ -82,6 +117,7 @@ class SettingsActivity : Activity() {
         toggle("mqtt_tls", R.string.mqtt_tls)
         toggle("mqtt_publish", R.string.mqtt_publish)
         section(R.string.settings_privacy, R.string.settings_privacy_help)
+        toggle("volume_fade", R.string.settings_volume_fade)
         toggle("notify_muse", R.string.notify_muse)
         toggle("developer", R.string.developer_mode)
         content.addView(Ui.primaryButton(this, getString(R.string.save_settings)).apply {
