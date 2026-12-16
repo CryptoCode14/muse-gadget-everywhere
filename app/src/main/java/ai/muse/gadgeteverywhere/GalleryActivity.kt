@@ -3,9 +3,9 @@ import android.app.Activity
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
-import ai.muse.gadgeteverywhere.Ui.dp
 /** DESIGN.md v8 component gallery: every component/state on one screen
  *  for screenshot-vs-foundation QA. Not user-facing (exported=false). */
+@android.annotation.SuppressLint("HardcodedText","SetTextI18n")
 class GalleryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
