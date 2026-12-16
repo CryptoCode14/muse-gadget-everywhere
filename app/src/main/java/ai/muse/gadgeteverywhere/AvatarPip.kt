@@ -75,7 +75,10 @@ object AvatarRenderer {
         return false
     }
 
-    fun push(unit: ByteArray) {
+    private val pushLock = Any()
+    @Volatile private var flushPending = false
+    fun push(unit: ByteArray) { synchronized(pushLock) { pushLocked(unit) } }
+    private fun pushLocked(unit: ByteArray) {
         bytesIn += unit.size
         val key = isKeyUnit(unit)
         if (awaitingKey && !key) { droppedStale++; return }
@@ -86,7 +89,8 @@ object AvatarRenderer {
             // (clean slate) instead of corrupting reference frames.
             droppedStale += unitQueue.size; unitQueue.clear()
             if (key) unitQueue.offer(item)
-            else { awaitingKey = true; needsKeyframe = true }
+            else { awaitingKey = true; needsKeyframe = true
+                flushPending = true }
         }
     }
 
@@ -144,6 +148,10 @@ object AvatarRenderer {
         val info = MediaCodec.BufferInfo(); var pts = 0L
         while (running && this.codec === codec) {
             try {
+                // Resync decoder references after a drop-to-keyframe;
+                // clearing the queue alone leaves stale references.
+                if (flushPending) { flushPending = false
+                    try { codec.flush() } catch (_: Exception) {} }
                 // Feed: drain queue into every free input buffer.
                 var fed = false
                 while (true) {
@@ -154,6 +162,7 @@ object AvatarRenderer {
                         if (unitQueue.none { it.key }) {
                             droppedStale += unitQueue.size; unitQueue.clear()
                             awaitingKey = true; needsKeyframe = true
+                            flushPending = true
                         }
                         continue
                     }
@@ -206,6 +215,8 @@ object AvatarPip {
 
     private var badge: android.widget.TextView? = null
     private var fading: FrameLayout? = null
+    private var ownSurface: SurfaceTexture? = null
+    private val badgeHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** Corner modal (Phase 18): avatar fades in TOP-LEFT over the
      *  show, acts, confirms, fades out. Presence orb shows while the
@@ -229,6 +240,7 @@ object AvatarPip {
         texture.layoutParams = FrameLayout.LayoutParams(-1, -1)
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
+                    ownSurface = s
                     AvatarRenderer.attach(s)
                     texture.post { AvatarCrop.apply(texture, AvatarRenderer.sourceWidth,
                         AvatarRenderer.sourceHeight) }
@@ -246,12 +258,18 @@ object AvatarPip {
             ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
             alpha = 0.92f
         }
-        val box = FrameLayout(app).apply {
+        val circle = FrameLayout(app).apply {
             background = Ui.ringDrawable(app, R.color.accent, 4)
             Ui.run { circularClip() }
-            elevation = app.dp(8).toFloat()
             addView(orb, FrameLayout.LayoutParams(-1, -1))
             addView(texture)
+        }
+        // Outer wrapper NOT clipped: thumbs-up badge sits on the rim
+        // and must not be cut by the circular outline.
+        val box = FrameLayout(app).apply {
+            elevation = app.dp(8).toFloat()
+            clipChildren = false; clipToPadding = false
+            addView(circle, FrameLayout.LayoutParams(-1, -1))
         }
         // Orb breathes until frames land, then video covers it.
         orb.animate().scaleX(1.06f).scaleY(1.06f).setDuration(900)
@@ -309,7 +327,8 @@ object AvatarPip {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
             val params = WindowManager.LayoutParams(
-                app.dp(360), WindowManager.LayoutParams.WRAP_CONTENT, type,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT, type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
             ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = app.dp(48) }
             try {
@@ -327,7 +346,7 @@ object AvatarPip {
     fun showThumbsUp(context: Context) {
         val app = context.applicationContext
         val box = view ?: return
-        stripHandler.post {
+        badgeHandler.post {
             badge?.let { box.removeView(it) }
             val size = app.dp(46)
             val b = android.widget.TextView(app).apply {
@@ -348,7 +367,7 @@ object AvatarPip {
                 .withEndAction {
                     b.animate().scaleX(1f).scaleY(1f).setDuration(140)
                         .withEndAction {
-                            stripHandler.postDelayed({
+                            badgeHandler.postDelayed({
                                 b.animate().alpha(0f).setDuration(300)
                                     .withEndAction { box.removeView(b) }.start()
                             }, 1800)
@@ -360,7 +379,8 @@ object AvatarPip {
     fun hide(context: Context) {
         val box = view ?: return
         view = null; badge = null; fading = box
-        AvatarRenderer.detach()
+        badgeHandler.removeCallbacksAndMessages(null)
+        AvatarRenderer.detach(ownSurface); ownSurface = null
         val wm = context.applicationContext
             .getSystemService(Context.WINDOW_SERVICE) as WindowManager
         box.animate().alpha(0f).setDuration(350)

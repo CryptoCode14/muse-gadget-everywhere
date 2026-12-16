@@ -36,11 +36,17 @@ import kotlin.math.sqrt
 @android.annotation.SuppressLint("MissingPermission", "ForegroundServiceType")
 class WakeService : Service() {
     @Volatile private var running = false
+    @Volatile private var reloadRequested = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_RELOAD) { reloadRequested = true
+            return START_STICKY }
+        // Never fight a live call for the mic (system restart race).
+        if (AssistantSession.mode != SessionLogic.Mode.IDLE) {
+            stopSelf(); return START_NOT_STICKY }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED) { stopSelf(); return START_NOT_STICKY }
         if (Build.VERSION.SDK_INT >= 26) {
@@ -95,7 +101,9 @@ class WakeService : Service() {
             WakeState.lastError = "no mic source initialized"
             WakeState.listening = false; return
         }
-        rec.startRecording()
+        try { rec.startRecording() } catch (e: Exception) {
+            WakeState.lastError = "mic start failed: $e"
+            WakeState.listening = false; rec.release(); return }
         // True detector first: embedded Hey Muse model, or the custom
         // phrase model slot. VAD only if native/model unavailable.
         val config = AppSettings.read(this)
@@ -115,6 +123,7 @@ class WakeService : Service() {
             else -> "vad_trigger"
         }
         val buffer = ShortArray(320) // 20 ms, the runner's native chunk
+        var activeSensitivity = sensitivity
         var loudFrames = 0
         var cooldownUntil = 0L
         while (running) {
@@ -124,6 +133,17 @@ class WakeService : Service() {
                 for (i in 0 until read) sum += buffer[i].toDouble() * buffer[i]
                 WakeState.micRms = sqrt(sum / read).toInt() }
             val now = System.currentTimeMillis()
+            if (reloadRequested) { // sensitivity/phrase changed in place
+                reloadRequested = false
+                val cfg = AppSettings.read(this)
+                val s = cfg.optInt("wake_sensitivity",
+                    WakeDetector.SENSITIVITY_DEFAULT)
+                if (s != activeSensitivity) { activeSensitivity = s
+                    WakeDetector.create(s,
+                        if (custom && modelFile.isFile)
+                            modelFile.absolutePath else null)
+                    WakeState.sensitivity = s }
+            }
             val woke = if (detectorReady) {
                 WakeDetector.feed(buffer, read).also {
                     WakeState.lastScore = WakeDetector.lastScore()
@@ -170,6 +190,11 @@ class WakeService : Service() {
 
     companion object {
         const val ACTION_STOP = "ai.muse.gadgeteverywhere.WAKE_STOP"
+        const val ACTION_RELOAD = "ai.muse.gadgeteverywhere.WAKE_RELOAD"
+        fun reload(context: Context) {
+            try { context.startService(Intent(context, WakeService::class.java)
+                .setAction(ACTION_RELOAD)) } catch (_: Exception) {}
+        }
         fun start(context: Context) {
             val intent = Intent(context, WakeService::class.java)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)

@@ -34,7 +34,7 @@ object SessionLogic {
     fun shouldFadeCorner(mode: SessionLogic.Mode, callState: String,
                          commandDoneAt: Long, now: Long): Boolean =
         mode == SessionLogic.Mode.CORNER && callState == "live" &&
-            commandDoneAt > 0 && now - commandDoneAt > 6_000
+            commandDoneAt > 0 && now - commandDoneAt > 8_000
 }
 
 object AssistantSession {
@@ -49,7 +49,10 @@ object AssistantSession {
     @Volatile var lastCommandMs: Long = 0; private set
     @Volatile var commandCount: Int = 0; private set
 
+    // Two lanes: user-visible commands never queue behind dashboard
+    // probes / status polls (loop-1 latency audit P0).
     private val worker = Executors.newSingleThreadExecutor()
+    private val probeWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var polling = false
     @Volatile private var commandDoneAtMs: Long = 0
@@ -57,11 +60,14 @@ object AssistantSession {
     @Volatile private var startedAtMs: Long = 0
 
     fun homeVisible(): Boolean =
-        GadgetApplication.visibleActivity.get() is HomeActivity
+        (GadgetApplication.visibleActivity.get() as? HomeActivity)
+            ?.isHomeTabVisible() == true
 
     /** Wake-word entry: surface first (avatar appears), then join. */
     fun startFromWake(context: Context) {
-        wakeAtMs = System.currentTimeMillis()
+        if (mode == SessionLogic.Mode.IDLE)
+            wakeAtMs = System.currentTimeMillis()
+        else commandDoneAtMs = 0 // still talking: cancel corner fade
         start(context, SessionLogic.nextMode(mode, homeVisible()))
     }
 
@@ -79,6 +85,15 @@ object AssistantSession {
             if (mode == SessionLogic.Mode.CORNER) main.post { AvatarPip.show(app) }
             return
         }
+        // Corner needs the overlay grant; without it the call would
+        // be invisible while ducking the show. Fail honest, restart wake.
+        if (target == SessionLogic.Mode.CORNER &&
+            android.os.Build.VERSION.SDK_INT >= 23 &&
+            !android.provider.Settings.canDrawOverlays(app)) {
+            WakeState.lastError = "overlay permission missing"
+            main.postDelayed({ WakeService.startIfEnabled(app) }, 700)
+            return
+        }
         mode = target; generation++
         startedAtMs = System.currentTimeMillis()
         liveAtMs = 0; commandDoneAtMs = 0
@@ -87,8 +102,9 @@ object AssistantSession {
         // the call connects, not after. Corner shows the presence
         // orb until live frames replace it (never a hollow circle).
         main.post {
-            if (target == SessionLogic.Mode.CORNER) AvatarPip.show(app)
-            surfaceAtMs = System.currentTimeMillis()
+            val shown = target != SessionLogic.Mode.CORNER ||
+                AvatarPip.show(app)
+            if (shown) surfaceAtMs = System.currentTimeMillis()
         }
         val idleTimeout = if (target == SessionLogic.Mode.CORNER) 14 else 60
         invoke(app, "voice.call", JSONObject()
@@ -131,8 +147,9 @@ object AssistantSession {
         val tick = object : Runnable {
             override fun run() {
                 if (mode == SessionLogic.Mode.IDLE || gen != generation) { polling = false; return }
-                invoke(app, "voice.call",
+                invokeProbe(app, "voice.call",
                     JSONObject().put("action", "status")) { result ->
+                    if (gen != generation) return@invokeProbe
                     val state = result.optJSONObject("payload")
                         ?.optString("state")?.ifEmpty { callState } ?: callState
                     if (state == "live" && liveAtMs == 0L)
@@ -142,8 +159,9 @@ object AssistantSession {
                     when {
                         // Orphan guard: never leave a corner orb hanging
                         // on a call that never connects.
-                        liveAtMs == 0L &&
-                            now - startedAtMs > 25_000 -> stop(app)
+                        liveAtMs == 0L && now - startedAtMs >
+                            if (mode == SessionLogic.Mode.CORNER) 18_000
+                            else 25_000 -> stop(app)
                         state == "idle" || state == "error" ->
                             end(app, restartWake = true)
                         SessionLogic.shouldFadeCorner(mode, state, commandDoneAtMs, now) ->
@@ -159,6 +177,7 @@ object AssistantSession {
     @Synchronized
     private fun end(app: Context, restartWake: Boolean) {
         if (mode == SessionLogic.Mode.IDLE) return // idempotent
+        generation++ // stale poll callbacks must not mutate state
         val was = mode
         mode = SessionLogic.Mode.IDLE; callState = "idle"; polling = false
         if (was == SessionLogic.Mode.CORNER) main.post { AvatarPip.hide(app) }
@@ -168,14 +187,25 @@ object AssistantSession {
 
     /** Python invoke off the main thread; callback on main. */
     internal fun invoke(app: Context, command: String, params: JSONObject,
-                        done: (JSONObject) -> Unit) {
-        worker.execute {
+                        done: (JSONObject) -> Unit) =
+        dispatch(worker, app, command, params, done)
+
+    /** Dashboard/status probes: separate lane, never blocks commands. */
+    internal fun invokeProbe(app: Context, command: String,
+                             params: JSONObject,
+                             done: (JSONObject) -> Unit) =
+        dispatch(probeWorker, app, command, params, done)
+
+    private fun dispatch(lane: java.util.concurrent.ExecutorService,
+                         app: Context, command: String,
+                         params: JSONObject, done: (JSONObject) -> Unit) {
+        lane.execute {
             val result = try {
                 Startup.ensurePython(app)
                 JSONObject(Python.getInstance().getModule("androidtv.service")
                     .callAttr("invoke", command, params.toString()).toString())
-            } catch (_: Exception) {
-                JSONObject().put("ok", false)
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("error", e.toString())
             }
             main.post { done(result) }
         }

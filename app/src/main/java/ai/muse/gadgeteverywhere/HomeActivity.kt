@@ -53,8 +53,14 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
     private var tickCount = 0
 
     private val tick = object : Runnable {
-        override fun run() { refresh(); handler.postDelayed(this, 1500) }
+        override fun run() { refresh(); handler.postDelayed(this, 2000) }
     }
+    private val clockFormat = SimpleDateFormat("h:mm a", Locale.US)
+    private var ringColorRes = 0
+    private var settingsFirst: Button? = null
+    private val settingsButtons = mutableMapOf<String, Button>()
+
+    fun isHomeTabVisible(): Boolean = tab == 0
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -68,7 +74,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             .apply { isDaemon = true; start() }
         setContentView(buildRoot())
         selectTab(0)
-        talkButton.requestFocus()
+        talkButton.post { talkButton.requestFocus() }
     }
 
     override fun onResume() { super.onResume(); handler.post(tick) }
@@ -100,7 +106,8 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         top.addView(clock)
         connectionChip = TextView(this).apply {
-            textSize = 13f; setTextColor(getColor(R.color.ink_dim))
+            textSize = 13f; maxLines = 1
+            setTextColor(getColor(R.color.ink_dim))
             setBackgroundResource(R.drawable.chip)
             setPadding(dp(16), dp(8), dp(16), dp(8))
         }
@@ -190,7 +197,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             setTextColor(getColor(R.color.ink_dim)); letterSpacing = 0.12f
         })
         val value = TextView(this).apply {
-            text = "—"; textSize = 26f
+            text = "—"; textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink)); setPadding(0, dp(6), 0, 0)
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -257,22 +264,29 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             setTextColor(getColor(R.color.ink)); setPadding(0, 0, 0, dp(14))
         })
         val rows = listOf(
-            "Pair this TV" to { startActivity(Intent(this, PairActivity::class.java)) },
-            "Hey Muse wake word" to { toggleWake() },
-            "Wake sensitivity" to { cycleSensitivity() },
-            "Corner avatar size" to { cycleCornerSize() },
-            "Overlay permission (corner avatar)" to {
+            "pair" to ("Pair this TV" to
+                { startActivity(Intent(this, PairActivity::class.java)) }),
+            "wake" to ("Hey Muse wake word" to { toggleWake() }),
+            "sensitivity" to ("Wake sensitivity" to { cycleSensitivity() }),
+            "corner" to ("Corner avatar size" to { cycleCornerSize() }),
+            "overlay" to ("Overlay permission (corner avatar)" to {
                 Ui.openSettings(this, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    android.net.Uri.parse("package:$packageName"))) },
-            "Accessibility (keys + profile taps)" to {
-                Ui.openSettings(this, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-            "Diagnostics" to { startActivity(Intent(this, ProbeActivity::class.java)) },
+                    android.net.Uri.parse("package:$packageName"))) }),
+            "accessibility" to ("Accessibility (keys + profile taps)" to {
+                Ui.openSettings(this, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }),
+            "diagnostics" to ("Diagnostics" to
+                { startActivity(Intent(this, ProbeActivity::class.java)) }),
         )
-        rows.forEach { (label, act) ->
-            panel.addView(Ui.secondaryButton(this, label).apply {
+        rows.forEach { (key, pair) ->
+            val (label, act) = pair
+            val button = Ui.secondaryButton(this, label).apply {
                 textSize = 15f; gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 setPadding(dp(22), 0, dp(22), 0); setOnClickListener { act() }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
+            }
+            settingsButtons[key] = button
+            if (settingsFirst == null) settingsFirst = button
+            panel.addView(button,
+                LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
         }
         panel.addView(TextView(this).apply {
             text = "Muse TV ${Ui.appVersion(this@HomeActivity)} · avatar top-left corner · talk-to-act measured in Diagnostics"
@@ -289,6 +303,20 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             if (index == 0) R.drawable.btn_primary_states else R.drawable.btn_secondary_states)
         tabSettings.setBackgroundResource(
             if (index == 1) R.drawable.btn_primary_states else R.drawable.btn_secondary_states)
+        refreshSettingsLabels()
+    }
+
+    private fun refreshSettingsLabels() {
+        val config = AppSettings.read(this)
+        settingsButtons["wake"]?.text = "Hey Muse wake word · " +
+            if (config.optBoolean("wake_enabled", false)) "On" else "Off"
+        settingsButtons["sensitivity"]?.text = "Wake sensitivity · " + when (
+            config.optInt("wake_sensitivity", WakeDetector.SENSITIVITY_DEFAULT)) {
+            WakeDetector.SENSITIVITY_LOW -> "Low"
+            WakeDetector.SENSITIVITY_HIGH -> "High"
+            else -> "Default" }
+        settingsButtons["corner"]?.text = "Corner avatar size · " +
+            "${config.optInt("avatar_corner_size_dp", 150)}"
     }
 
     private fun greeting(): String {
@@ -315,7 +343,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             else -> WakeDetector.SENSITIVITY_LOW
         }
         AppSettings.write(this, config.put("wake_sensitivity", next))
-        if (WakeState.listening) { WakeService.stop(this); WakeService.start(this) }
+        if (WakeState.listening) WakeService.reload(this)
         refresh()
     }
 
@@ -330,7 +358,9 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun refresh() {
-        clock.text = SimpleDateFormat("h:mm a", Locale.US).format(Date())
+        if (isFinishing || isDestroyed) return
+        clock.text = clockFormat.format(Date())
+        if (tab == 1) refreshSettingsLabels()
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         statValues["volume"]?.text =
@@ -343,7 +373,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             else -> "Off"
         }
         val session = AssistantSession
-        val live = session.callState == "live"
+        val live = session.callState == "live" || AvatarRenderer.hasLiveFrame
         headline.text = when {
             live -> "I'm here."
             session.mode != SessionLogic.Mode.IDLE -> "One sec…"
@@ -356,15 +386,20 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             else -> "Press OK and talk. Turn on Hey Muse in Settings."
         }
         talkButton.text = if (session.mode == SessionLogic.Mode.IDLE) "Talk" else "End"
-        avatarBox.background = Ui.ringDrawable(this, when {
+        val ring = when {
             live -> R.color.ok
             session.mode != SessionLogic.Mode.IDLE -> R.color.accent
             WakeState.listening -> R.color.accent
             else -> R.color.line
-        }, 4)
+        }
+        if (ring != ringColorRes) { ringColorRes = ring
+            avatarBox.background = Ui.ringDrawable(this, ring, 4) }
         texture.visibility = if (AvatarRenderer.hasLiveFrame) View.VISIBLE else View.INVISIBLE
-        // Watching + health via local commands (cheap, cached cadence).
-        AssistantSession.invoke(applicationContext, "tv.foreground", JSONObject()) { result ->
+        // Watching + health probes: probe lane, home tab only, and
+        // never while a session is live (commands own the budget).
+        if (tab != 0 || session.mode != SessionLogic.Mode.IDLE) return
+        AssistantSession.invokeProbe(applicationContext, "tv.foreground", JSONObject()) { result ->
+            if (isFinishing || isDestroyed) return@invokeProbe
             val pkg = result.optJSONObject("payload")?.optString("package").orEmpty()
             statValues["watching"]?.text = when {
                 pkg.isEmpty() -> "—"
@@ -373,7 +408,8 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             }
         }
         if (++tickCount % 4 != 1) return
-        AssistantSession.invoke(applicationContext, "tv.health", JSONObject()) { result ->
+        AssistantSession.invokeProbe(applicationContext, "tv.health", JSONObject()) { result ->
+            if (isFinishing || isDestroyed) return@invokeProbe
             val p = result.optJSONObject("payload") ?: return@invoke
             val freeMb = p.optLong("storage_free_mb")
             statValues["health"]?.text =
