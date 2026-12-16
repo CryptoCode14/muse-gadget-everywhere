@@ -47,6 +47,7 @@ def _snapshot(bridge=None):
             snap["audio"] = json.loads(str(bridge.callSpeakerStats()))
             snap["video_stats"] = json.loads(str(bridge.callVideoStats()))
             snap["session"] = json.loads(str(bridge.callSessionStats()))
+            snap["bridge_error"] = None
         except Exception as exc:
             snap["bridge_error"] = type(exc).__name__
     return snap

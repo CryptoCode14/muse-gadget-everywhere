@@ -84,7 +84,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         if (tab == 1) { selectTab(0); talkButton.post { talkButton.requestFocus() } }
         else super.onBackPressed()
     }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(tick) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(tick); orb.animate().cancel() }
 
     private fun buildRoot(): View {
         val root = LinearLayout(this).apply {

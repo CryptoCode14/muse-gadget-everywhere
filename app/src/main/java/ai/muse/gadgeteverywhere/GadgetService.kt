@@ -58,6 +58,7 @@ class GadgetService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = WeakReference(this)
+        retryPending = false; startRetries = 0
         lastState = "starting"
         foreground()
         if (!destroyed && runner?.isAlive != true) bridge = DeviceBridge(this)
