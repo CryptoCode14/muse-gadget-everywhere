@@ -58,6 +58,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
     private val clockFormat = SimpleDateFormat("h:mm a", Locale.US)
     private var ringColorRes = 0
     private var settingsFirst: Button? = null
+    private lateinit var lastAction: TextView
     private val settingsButtons = mutableMapOf<String, Button>()
 
     fun isHomeTabVisible(): Boolean = tab == 0
@@ -78,6 +79,11 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     override fun onResume() { super.onResume(); handler.post(tick) }
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (tab == 1) { selectTab(0); talkButton.post { talkButton.requestFocus() } }
+        else super.onBackPressed()
+    }
     override fun onPause() { super.onPause(); handler.removeCallbacks(tick) }
 
     private fun buildRoot(): View {
@@ -159,11 +165,19 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             addView(orb, FrameLayout.LayoutParams(-1, -1))
             addView(texture, FrameLayout.LayoutParams(-1, -1))
         }
-        stage.addView(avatarBox, LinearLayout.LayoutParams(dp(232), dp(232)).apply {
+        // Idle presence: slow breathing orb, stops being visible
+        // under live video. One cheap animator, no blur.
+        orb.animate().scaleX(1.05f).scaleY(1.05f).setDuration(2400)
+            .withEndAction { orb.animate().scaleX(1f).scaleY(1f)
+                .setDuration(2400).withEndAction {
+                    if (!isFinishing) orb.animate().scaleX(1.05f)
+                        .scaleY(1.05f).setDuration(2400).start()
+                }.start() }.start()
+        stage.addView(avatarBox, LinearLayout.LayoutParams(dp(252), dp(252)).apply {
             topMargin = dp(8)
         })
         headline = TextView(this).apply {
-            text = "Just talk."; textSize = 30f; gravity = Gravity.CENTER
+            text = "Just talk."; textSize = 34f; gravity = Gravity.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
         }
@@ -251,6 +265,11 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             })
         }
         panel.addView(actions)
+        lastAction = TextView(this).apply {
+            textSize = 13f; setTextColor(getColor(R.color.ink_dim))
+            setPadding(0, dp(14), 0, 0)
+        }
+        panel.addView(lastAction)
         return panel
     }
 
@@ -386,6 +405,9 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             else -> "Press OK and talk. Turn on Hey Muse in Settings."
         }
         talkButton.text = if (session.mode == SessionLogic.Mode.IDLE) "Talk" else "End"
+        if (::lastAction.isInitialized) lastAction.text =
+            if (session.lastCommand.isEmpty()) ""
+            else "Last: ${session.lastCommand} · ${session.lastCommandMs} ms"
         val ring = when {
             live -> R.color.ok
             session.mode != SessionLogic.Mode.IDLE -> R.color.accent

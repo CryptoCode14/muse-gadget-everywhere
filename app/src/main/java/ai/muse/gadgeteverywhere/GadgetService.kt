@@ -51,6 +51,8 @@ class GadgetService : Service() {
     private val playing = mutableSetOf<String>()
     @Volatile private var destroyed = false
     private var errorRetries = 0
+    @Volatile private var retryPending = false
+    private var startRetries = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onCreate() {
@@ -64,6 +66,8 @@ class GadgetService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (destroyed) return START_NOT_STICKY
         if (bridge == null) {
+            if (++startRetries > 20) { // bounded: never loop forever
+                setState("error"); return START_NOT_STICKY }
             setState("stopping")
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!destroyed) {
@@ -73,6 +77,7 @@ class GadgetService : Service() {
             }, 250)
             return START_STICKY
         }
+        startRetries = 0
         if (runner?.isAlive != true) {
             runner = Thread({ runLoop(startId) }, "musegadget").apply { start() }
         } else if (DeviceBridge.current !== bridge) {
@@ -100,16 +105,19 @@ class GadgetService : Service() {
                 // Reconnect resilience: bounded backoff restart of the
                 // runtime thread; never an infinite crash loop.
                 if (!destroyed && errorRetries < 3) {
-                    errorRetries++
+                    errorRetries++; retryPending = true
                     Handler(Looper.getMainLooper()).postDelayed({
+                        retryPending = false
                         if (!destroyed && runner?.isAlive != true) {
                             runner = Thread({ runLoop(startId) }, "musegadget").apply { start() }
                         }
-                    }, 5_000L * errorRetries)
+                    }, 2_000L shl (errorRetries - 1)) // 2s, 4s, 8s
                 }
             }
         } finally {
-            stopSelf(startId)
+            // Never stopSelf under a scheduled retry: the retry
+            // thread would run inside a destroyed service.
+            if (!retryPending) stopSelf(startId)
         }
     }
     private fun setState(value: String) {
@@ -129,9 +137,11 @@ class GadgetService : Service() {
                 startForeground(NOTIFICATION_ID, note, type)
             } else startForeground(NOTIFICATION_ID, note)
         } catch (_: RuntimeException) {
-            destroyed = true
-            Toast.makeText(this, R.string.service_start_failed, Toast.LENGTH_LONG).show()
-            stopSelf()
+            // Transient FGS failures must not permanently kill the
+            // service (destroyed=true blocked all boot recovery).
+            Log.e("GadgetService", "startForeground failed, will retry")
+            Handler(Looper.getMainLooper()).postDelayed(
+                { if (!destroyed) foreground() }, 3_000)
         }
     }
     private fun buildNotification(): Notification {
