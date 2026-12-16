@@ -33,6 +33,7 @@ import java.util.Locale
  *  - Talk = say "Hey Muse" or one OK press on Talk. It answers in
  *    place. No live-call click, no second click, no transcript.
  */
+@android.annotation.SuppressLint("HardcodedText", "SetTextI18n")
 class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var headline: TextView
     private lateinit var subline: TextView
