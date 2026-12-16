@@ -268,6 +268,7 @@ object AvatarPip {
     fun showVolumeStrip(context: Context, from: Int, to: Int) {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) return
         val app = context.applicationContext
+        stripHandler.removeCallbacksAndMessages(null)
         stripHandler.post {
             val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             strip?.let { try { wm.removeView(it) } catch (_: Exception) {} }
@@ -276,7 +277,7 @@ object AvatarPip {
                 textSize = 17f
                 setTextColor(app.getColor(R.color.ink))
                 gravity = Gravity.CENTER
-                setBackgroundResource(R.drawable.card)
+                setBackgroundResource(R.drawable.card_solid)
                 setPadding(app.dp(24), app.dp(12), app.dp(24), app.dp(12))
             }
             val type = if (Build.VERSION.SDK_INT >= 26)

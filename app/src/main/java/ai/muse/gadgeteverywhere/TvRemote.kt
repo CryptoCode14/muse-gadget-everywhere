@@ -132,7 +132,7 @@ class TvRemote(private val context: Context) {
             else -> throw IllegalArgumentException("unknown volume action: $action")
         }
         val after = volumeState()
-        AvatarPip.showVolumeStrip(context, beforeRaw, after.optInt("raw", beforeRaw))
+        if (after.optInt("raw", beforeRaw) != beforeRaw) AvatarPip.showVolumeStrip(context, beforeRaw, after.optInt("raw", beforeRaw))
         return result("confirmed", "action" to action, "volume" to after)
     }
 

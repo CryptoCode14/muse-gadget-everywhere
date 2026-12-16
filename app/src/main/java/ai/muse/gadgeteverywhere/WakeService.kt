@@ -80,7 +80,7 @@ class WakeService : Service() {
             text = "● Muse listening"
             textSize = 15f
             setTextColor(getColor(R.color.accent))
-            setBackgroundResource(R.drawable.card)
+            setBackgroundResource(R.drawable.card_solid)
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
         val type = if (Build.VERSION.SDK_INT >= 26)

@@ -69,7 +69,6 @@ class ControlActivity : Activity() {
         val wide = resources.configuration.screenWidthDp >= 840
         val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_halo)
             setPadding(dp(if (wide) 32 else 16), dp(if (wide) 20 else 8), dp(if (wide) 32 else 16), dp(if (wide) 20 else 8))
         }
         val sidebar = LinearLayout(this).apply { Ui.run { noClip() }; orientation = LinearLayout.VERTICAL }
