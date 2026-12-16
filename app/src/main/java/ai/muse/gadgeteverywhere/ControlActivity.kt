@@ -192,9 +192,17 @@ class ControlActivity : Activity() {
      *  state + Talk + example commands. No chat/typing UI; the rail
      *  is secondary. Token-light: no polling beyond connection state. */
     private fun home() {
+        // DESIGN v5 stage: avatar is the app. Wake chip + transcript
+        // + one Talk action; everything else is secondary.
+        val wakeOn = AppSettings.read(this).optBoolean("wake_enabled", false)
+        content.addView(Ui.chip(this,
+            if (wakeOn) "● Hey Muse listening" else "○ Hey Muse off — enable in Device → Settings",
+            if (wakeOn) R.color.ok else R.color.ink_dim).apply {
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.CENTER_HORIZONTAL } })
         val avatar = android.widget.FrameLayout(this).apply { Ui.run { noClip() }
             background = Ui.ringDrawable(this@ControlActivity, R.color.accent)
-            layoutParams = LinearLayout.LayoutParams(dp(168), dp(168)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(240), dp(240)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8); bottomMargin = dp(12)
             }
             addView(Ui.bodyText(this@ControlActivity, 44f).apply {
@@ -218,7 +226,7 @@ class ControlActivity : Activity() {
             GadgetService.start(this)
         }
         content.addView(Ui.bodyText(this, 15f).apply {
-            text = getString(R.string.home_talk_ready)
+            text = getString(R.string.home_stage_ready)
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(2), 0, dp(8))
         })

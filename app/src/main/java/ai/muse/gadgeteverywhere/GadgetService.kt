@@ -59,6 +59,7 @@ class GadgetService : Service() {
         lastState = "starting"
         foreground()
         if (!destroyed && runner?.isAlive != true) bridge = DeviceBridge(this)
+        WakeService.startIfEnabled(this)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (destroyed) return START_NOT_STICKY

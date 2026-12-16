@@ -753,6 +753,9 @@ class TvRemote(private val context: Context) {
             "last_score" to WakeState.lastScore.toDouble(),
             "peak_score" to WakeState.peakScore.toDouble(),
             "triggers" to WakeState.triggers,
+            "mic_source" to WakeState.micSource,
+            "mic_rms" to WakeState.micRms,
+            "last_error" to WakeState.lastError,
             "model_slot" to "files/wake/model.pte",
             "note" to "always-listening runs only with the on-TV opt-in and visible indicator",
         )

@@ -79,6 +79,9 @@ object WakeState {
     @Volatile var peakScore: Float = 0f
     @Volatile var triggers: Int = 0
     @Volatile var startedMs: Long = 0
+    @Volatile var micSource: String = ""
+    @Volatile var micRms: Int = 0
+    @Volatile var lastError: String = ""
 
     fun onTrigger(score: Float) {
         lastTriggerMs = System.currentTimeMillis()

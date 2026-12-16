@@ -103,12 +103,27 @@ class WakeService : Service() {
         val rate = 16000
         val min = AudioRecord.getMinBufferSize(
             rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = try {
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(min, rate))
-        } catch (_: Exception) { null } ?: return
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return }
+        // Mic source chain: VOICE_COMMUNICATION is the proven built-in
+        // mic path on the TCL panel (call audio works); VOICE_RECOGNITION
+        // can bind the silent remote mic. Try proven first, fall back.
+        var rec: AudioRecord? = null
+        for ((source, name) in listOf(
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION to "voice_communication",
+            MediaRecorder.AudioSource.MIC to "mic",
+            MediaRecorder.AudioSource.VOICE_RECOGNITION to "voice_recognition")) {
+            val candidate = try {
+                AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate))
+            } catch (_: Exception) { null }
+            if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
+                rec = candidate; WakeState.micSource = name; break
+            }
+            candidate?.release()
+        }
+        if (rec == null) {
+            WakeState.lastError = "no mic source initialized"
+            WakeState.listening = false; return
+        }
         rec.startRecording()
         // True detector first: embedded Hey Muse model, or the custom
         // phrase model slot. VAD only if native/model unavailable.
@@ -134,6 +149,9 @@ class WakeService : Service() {
         while (running) {
             val read = rec.read(buffer, 0, buffer.size)
             if (read <= 0) { Thread.sleep(20); continue }
+            run { var sum = 0.0
+                for (i in 0 until read) sum += buffer[i].toDouble() * buffer[i]
+                WakeState.micRms = sqrt(sum / read).toInt() }
             val now = System.currentTimeMillis()
             val woke = if (detectorReady) {
                 WakeDetector.feed(buffer, read).also {
@@ -189,6 +207,13 @@ class WakeService : Service() {
             val intent = Intent(context, WakeService::class.java)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
+        }
+        /** Start if the user opted in (boot, service start, call end). */
+        fun startIfEnabled(context: Context) {
+            try {
+                if (AppSettings.read(context).optBoolean("wake_enabled", false) &&
+                    !WakeState.listening) start(context)
+            } catch (_: Exception) {}
         }
         fun stop(context: Context) {
             context.startService(

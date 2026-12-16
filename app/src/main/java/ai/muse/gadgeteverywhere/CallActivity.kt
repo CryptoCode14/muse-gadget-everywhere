@@ -30,6 +30,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var endButton: android.widget.Button
     private lateinit var pipButton: android.widget.Button
     private lateinit var avatarBox: android.widget.FrameLayout
+    private lateinit var transcriptView: TextView
     private var live = false
     private val handler = Handler(Looper.getMainLooper())
 
@@ -102,12 +103,17 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
             }
         }
         root.addView(levelBar)
-        root.addView(Ui.bodyText(this, 14f).apply {
-            text = getString(R.string.call_captions_unavailable)
-            setTextColor(getColor(R.color.ink_dim))
+        // DESIGN v5 stage: live transcript ticker under the avatar.
+        transcriptView = Ui.bodyText(this, 17f).apply {
+            text = getString(R.string.call_transcript_hint)
+            setTextColor(getColor(R.color.ink))
             gravity = android.view.Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(8), 0, dp(8))
-        })
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.START
+            setPadding(dp(24), dp(10), dp(24), dp(10))
+            accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        root.addView(transcriptView)
         startButton = Ui.primaryButton(this, getString(R.string.call_start)).apply {
             setOnClickListener { beginCall() }
         }
@@ -221,13 +227,15 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
                         } else texture.visibility = android.view.View.VISIBLE
                     }
                 }
+                val transcript = payload?.optString("transcript").orEmpty()
+                if (transcript.isNotEmpty()) transcriptView.text = transcript
                 if (payload != null && !CallAudio.muted) {
                     status.text = friendlyState(payload.optString("state"), payload.optString("detail"))
                     levelBar.progress = (payload.optInt("level_rms") * 100 / 6000).coerceIn(0, 100)
                 }
             }
             pollStatus()
-        }, 2000)
+        }, 700)
     }
 
     private fun friendlyState(state: String, detail: String): String = when (state) {

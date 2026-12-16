@@ -1,5 +1,18 @@
 # DESIGN.md — Muse Gadget Everywhere design system
 
+## v5 (Phase 16, brand-new stage)
+- The avatar IS the app: home = stage (wake chip, big avatar, state,
+  live transcript, one Talk action). Rail/pages are secondary.
+- Live transcript ticker under avatar on call + home; never a
+  "captions unavailable" placeholder when events exist.
+- Video pipeline law: latest-frame-wins, bounded queue, drop only to
+  keyframe, render newest decoded output, NEVER sleep per frame.
+  Source is server-capped (~448x768 ~1Mbit/s, JOIN negotiates no
+  resolution); quality = hardware decode + clean references +
+  native-size surface buffer, reported in diagnostics.
+- Wake state always visible (chip/indicator); enable toggle in
+  Settings up front; auto-restart on boot/service/call-end.
+
 This is law for every screen in this fork. New pages are built from the
 tokens and components below; one-off styling is a bug. If a screen needs
 something the system does not have, extend the system here first, then

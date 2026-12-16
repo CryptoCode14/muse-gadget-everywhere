@@ -22,36 +22,108 @@ import java.util.concurrent.LinkedBlockingQueue
  * stretched (Phase 8 field bug: squatted avatar in a square box).
  */
 object AvatarRenderer {
-    private val unitQueue = LinkedBlockingQueue<ByteArray>(120)
+    // Phase 16 lag fix. Field bug tv.12: loop fed ONE unit/iteration,
+    // slept up to 120ms PER OUTPUT FRAME (A/V sync), queue 120 deep,
+    // offer() silently dropped arbitrary P-frames -> 30s slow-motion
+    // mouth + macroblock distortion. New policy: bounded timestamped
+    // queue, drain-feed codec as fast as it accepts, render only the
+    // newest decoded frame (older outputs released unrendered — safe,
+    // already decoded), input drops only to the next keyframe (never
+    // arbitrary P-frames), no per-frame sleep ever.
+    private data class FrameUnit(val bytes: ByteArray, val atMs: Long, val key: Boolean)
+    private val unitQueue = java.util.concurrent.ArrayBlockingQueue<FrameUnit>(45)
     private var codec: MediaCodec? = null
     @Volatile private var running = false
-    /** Decoded source size; portrait default until format arrives. */
     @Volatile var sourceWidth = 448; private set
     @Volatile var sourceHeight = 768; private set
     var onFormat: ((Int, Int) -> Unit)? = null
-    /** Last decoded frame time; PiP never shows a hollow empty circle. */
     @Volatile var lastFrameMs: Long = 0; private set
-    val hasLiveFrame: Boolean
-        get() = System.currentTimeMillis() - lastFrameMs < 3000
+    val hasLiveFrame: Boolean get() = System.currentTimeMillis() - lastFrameMs < 3000
+    // Diagnostics (voice.call status / tv.health): source quality is
+    // server-capped (JOIN has no resolution negotiation; ~448x768
+    // ~1Mbit/s) — report it honestly, maximize decode/render quality.
+    @Volatile var codecName = ""; private set
+    @Volatile var hardwareCodec = false; private set
+    @Volatile var renderedFrames = 0L; private set
+    @Volatile var droppedStale = 0L; private set
+    @Volatile var droppedOutputs = 0L; private set
+    @Volatile var bytesIn = 0L; private set
+    @Volatile var needsKeyframe = false; private set
+    @Volatile private var awaitingKey = false
+    val queueDepth: Int get() = unitQueue.size
 
-    fun push(unit: ByteArray) { unitQueue.offer(unit) }
+    fun stats(): org.json.JSONObject = org.json.JSONObject()
+        .put("source", "${sourceWidth}x$sourceHeight")
+        .put("codec", codecName).put("hardware", hardwareCodec)
+        .put("queue", queueDepth).put("rendered", renderedFrames)
+        .put("dropped_stale", droppedStale).put("dropped_outputs", droppedOutputs)
+        .put("bytes_in", bytesIn).put("needs_keyframe", needsKeyframe)
 
-    /** End-of-call teardown: drop queued units + decoder so no frozen
-     *  last frame survives (Phase 9 field bug). */
-    @Synchronized
-    fun clear() { unitQueue.clear(); detach() }
+    /** IDR (NAL 5) or SPS (7) in Annex-B or length-prefixed unit. */
+    internal fun isKeyUnit(b: ByteArray): Boolean {
+        var i = 0
+        while (i + 4 < b.size) {
+            if (b[i].toInt() == 0 && b[i+1].toInt() == 0 &&
+                ((b[i+2].toInt() == 1) || (b[i+2].toInt() == 0 && b[i+3].toInt() == 1))) {
+                val nal = b[i + if (b[i+2].toInt() == 1) 3 else 4].toInt() and 0x1F
+                if (nal == 5 || nal == 7) return true
+                i += 3
+            } else i++
+            if (i > 64) break
+        }
+        return false
+    }
+
+    fun push(unit: ByteArray) {
+        bytesIn += unit.size
+        val key = isKeyUnit(unit)
+        if (awaitingKey && !key) { droppedStale++; return }
+        if (key) { awaitingKey = false; needsKeyframe = false }
+        val item = FrameUnit(unit, System.currentTimeMillis(), key)
+        if (!unitQueue.offer(item)) {
+            // Overflow: drop everything queued, resync at next keyframe
+            // (clean slate) instead of corrupting reference frames.
+            droppedStale += unitQueue.size; unitQueue.clear()
+            if (key) unitQueue.offer(item)
+            else { awaitingKey = true; needsKeyframe = true }
+        }
+    }
+
+    @Synchronized fun clear() { unitQueue.clear(); detach() }
 
     @Synchronized
     fun attach(surfaceTexture: SurfaceTexture) {
         detach()
         try {
+            surfaceTexture.setDefaultBufferSize(sourceWidth, sourceHeight)
             val format = MediaFormat.createVideoFormat(
                 MediaFormat.MIMETYPE_VIDEO_AVC, sourceWidth, sourceHeight)
-            val created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            if (Build.VERSION.SDK_INT >= 30) {
+                format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                format.setInteger(MediaFormat.KEY_PRIORITY, 0)
+            }
+            format.setInteger(MediaFormat.KEY_OPERATING_RATE, 30)
+            // Prefer a hardware decoder explicitly; report what we got.
+            val created = try {
+                val list = android.media.MediaCodecList(
+                    android.media.MediaCodecList.REGULAR_CODECS)
+                val name = list.findDecoderForFormat(format)
+                if (name != null) MediaCodec.createByCodecName(name)
+                else MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            } catch (_: Exception) {
+                MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            }
+            codecName = created.name
+            hardwareCodec = !codecName.startsWith("c2.android") &&
+                !codecName.startsWith("OMX.google")
             created.configure(format, android.view.Surface(surfaceTexture), null, 0)
             created.start()
             codec = created; running = true
-            Thread({ loop(created) }, "muse-avatar").apply { isDaemon = true; start() }
+            Thread({ loop(created) }, "muse-avatar").apply {
+                isDaemon = true
+                priority = Thread.MAX_PRIORITY - 1
+                start()
+            }
         } catch (_: Exception) { codec = null }
     }
 
@@ -67,26 +139,44 @@ object AvatarRenderer {
         val info = MediaCodec.BufferInfo(); var pts = 0L
         while (running && this.codec === codec) {
             try {
-                val unit = unitQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)
-                if (unit != null) {
-                    val index = codec.dequeueInputBuffer(10_000)
-                    if (index >= 0) {
-                        val buffer = codec.getInputBuffer(index)
-                        if (buffer != null && unit.size <= buffer.capacity()) {
-                            buffer.clear(); buffer.put(unit); pts += 40_000
-                            codec.queueInputBuffer(index, 0, unit.size, pts, 0)
-                        } else codec.queueInputBuffer(index, 0, 0, pts, 0)
+                // Feed: drain queue into every free input buffer.
+                var fed = false
+                while (true) {
+                    val head = unitQueue.peek() ?: break
+                    // Stale backlog (>600ms old): drop to keyframe.
+                    if (System.currentTimeMillis() - head.atMs > 600 && !head.key) {
+                        unitQueue.poll(); droppedStale++
+                        if (unitQueue.none { it.key }) {
+                            droppedStale += unitQueue.size; unitQueue.clear()
+                            awaitingKey = true; needsKeyframe = true
+                        }
+                        continue
                     }
+                    val index = codec.dequeueInputBuffer(0)
+                    if (index < 0) break
+                    val unit = unitQueue.poll() ?: break
+                    val buffer = codec.getInputBuffer(index)
+                    if (buffer != null && unit.bytes.size <= buffer.capacity()) {
+                        buffer.clear(); buffer.put(unit.bytes); pts += 40_000
+                        codec.queueInputBuffer(index, 0, unit.bytes.size, pts, 0)
+                    } else codec.queueInputBuffer(index, 0, 0, pts, 0)
+                    fed = true
                 }
-                var out = codec.dequeueOutputBuffer(info, 10_000)
+                // Render latest only: collect outputs, render newest,
+                // release older unrendered. NO sleep — A/V offset is
+                // bounded by dropping, never by delaying into backlog.
+                var newest = -1
+                var out = codec.dequeueOutputBuffer(info, if (fed) 0 else 5_000)
                 while (out >= 0) {
-                    // A/V sync: audio lags through its jitter queue, so
-                    // hold the mouth back by the measured difference.
-                    val delay = AvSync.compensationMs()
-                    if (delay > 0) Thread.sleep(delay.coerceAtMost(120))
-                    lastFrameMs = System.currentTimeMillis()
-                    codec.releaseOutputBuffer(out, true)
+                    if (newest >= 0) {
+                        codec.releaseOutputBuffer(newest, false); droppedOutputs++
+                    }
+                    newest = out
                     out = codec.dequeueOutputBuffer(info, 0)
+                }
+                if (newest >= 0) {
+                    lastFrameMs = System.currentTimeMillis(); renderedFrames++
+                    codec.releaseOutputBuffer(newest, true)
                 }
                 if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val f = codec.outputFormat

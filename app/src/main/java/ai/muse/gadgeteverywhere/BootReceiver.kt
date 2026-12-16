@@ -10,6 +10,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val paired = File(context.filesDir, "musegadget/pairing.json").exists()
-        if (paired) GadgetService.start(context)
+        if (paired) { GadgetService.start(context); WakeService.startIfEnabled(context) }
     }
 }

@@ -92,6 +92,20 @@ class SettingsActivity : Activity() {
             }
             content.addView(row)
         }
+        @android.annotation.SuppressLint("UseSwitchCompatOrMaterialCode")
+        val wakeToggle = Switch(this).apply {
+            text = getString(R.string.settings_wake_enable)
+            setTextColor(getColor(R.color.ink))
+            isChecked = config.optBoolean("wake_enabled", false)
+            setPadding(0, with(this@SettingsActivity) { dp(14) }, 0, with(this@SettingsActivity) { dp(14) })
+            setOnCheckedChangeListener { _, on ->
+                config.put("wake_enabled", on)
+                try { AppSettings.write(this@SettingsActivity, config) } catch (_: Exception) {}
+                if (on) WakeService.start(this@SettingsActivity)
+                else WakeService.stop(this@SettingsActivity)
+            }
+        }
+        content.addView(wakeToggle)
         cycle("avatar_corner", R.string.settings_corner, listOf(
             "bottom_right" to getString(R.string.corner_br), "bottom_left" to getString(R.string.corner_bl),
             "top_right" to getString(R.string.corner_tr), "top_left" to getString(R.string.corner_tl)))

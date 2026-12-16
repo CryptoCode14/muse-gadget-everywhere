@@ -22,7 +22,8 @@ import time
 
 _lock = threading.Lock()
 _state = {"state": "idle", "detail": "", "started_at": None, "video": False,
-          "mic": None, "reason": None, "wake_word": "sdk_hey_muse_via_tv_wake"}
+          "mic": None, "reason": None, "wake_word": "sdk_hey_muse_via_tv_wake",
+          "transcript": "", "transcript_done": "", "working": False}
 _thread: threading.Thread | None = None
 _loop: asyncio.AbstractEventLoop | None = None
 _task: asyncio.Task | None = None
@@ -43,6 +44,7 @@ def _snapshot(bridge=None):
             snap["mic"] = mic
             snap["level_rms"] = mic.get("level_rms", 0)
             snap["audio"] = json.loads(str(bridge.callSpeakerStats()))
+            snap["video_stats"] = json.loads(str(bridge.callVideoStats()))
         except Exception:
             pass
     return snap
@@ -83,6 +85,14 @@ class _AndroidVideo:
     def __init__(self, bridge):
         self._bridge = bridge
         self.units = 0
+
+    @property
+    def needs_keyframe(self):
+        # Renderer dropped to a clean slate; SDK sends PLI keyframe.
+        try:
+            return bool(self._bridge.callVideoNeedsKeyframe())
+        except Exception:
+            return False
 
     def write_unit(self, unit: bytes):
         self.units += 1
@@ -161,6 +171,19 @@ async def _run_call(bridge, params):
         video = _AndroidVideo(bridge)
     elif want_video:
         _set(detail="libopus unavailable; voice-only call")
+    def _on_event(event):
+        # Live transcripts for the TV stage (SDK on_event stream).
+        name = type(event).__name__
+        if name == "TranscriptDelta":
+            with _lock:
+                _state["transcript"] = (_state.get("transcript", "") + event.text)[-1200:]
+        elif name == "TranscriptDone":
+            _set(transcript=event.text[-1200:], transcript_done=event.text[-1200:])
+        elif name == "ResponseStarted":
+            _set(transcript="")
+        elif name == "Working":
+            _set(working=bool(event.working))
+
     options = dict(
         device_id=node_id,
         half_duplex=not bool(params.get("full_duplex", False)),
@@ -168,7 +191,9 @@ async def _run_call(bridge, params):
         overall_timeout=1800,
     )
     if video is None:
-        call = VoiceCall(session, **options)
+        # VoiceCall streams transcript events; VideoCall (upstream)
+        # has no on_event hook yet — transcript stays voice-only there.
+        call = VoiceCall(session, on_event=_on_event, **options)
     else:
         from musegadget.video_call import VideoCall
         call = VideoCall(session, video_output=video, **options)

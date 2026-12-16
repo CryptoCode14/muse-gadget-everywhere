@@ -90,7 +90,10 @@ class DeviceBridge(context: Context) {
     fun callSpeakerFlush(): Int = CallAudio.flushSpeaker()
     fun callSpeakerStop() = CallAudio.stopSpeaker(app)
     fun callVideoUnit(unit: ByteArray) = CallActivity.pushVideoUnit(unit)
-    fun callVideoStop() { AvatarRenderer.clear(); AvatarPip.hide(app) }
+    fun callVideoStop() { AvatarRenderer.clear(); AvatarPip.hide(app)
+        WakeService.startIfEnabled(app) }
+    fun callVideoNeedsKeyframe(): Boolean = AvatarRenderer.needsKeyframe
+    fun callVideoStats(): String = AvatarRenderer.stats().toString()
     fun callSpeakerStats(): String = CallAudio.speakerStats().toString()
     fun callScreen(video: Boolean) = CallActivity.start(app, autoStart = false, video = video)
     fun callPip(enabled: Boolean): Boolean =

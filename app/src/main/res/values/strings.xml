@@ -341,6 +341,9 @@
     <string name="settings_corner">Avatar corner</string>
     <string name="settings_corner_size">Avatar size (dp)</string>
     <string name="settings_sensitivity">Wake sensitivity</string>
+    <string name="settings_wake_enable">Hey Muse wake word (always listening, indicator shown)</string>
+    <string name="call_transcript_hint">Live transcript appears here as Muse speaks.</string>
+    <string name="home_stage_ready">Live call ready — just talk, or say Hey Muse.</string>
     <string name="corner_br">Bottom right</string>
     <string name="corner_bl">Bottom left</string>
     <string name="corner_tr">Top right</string>
