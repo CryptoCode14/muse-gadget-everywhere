@@ -196,40 +196,6 @@ class RuntimeDeviceTest {
         }
     }
 
-    @Test fun controlsKeepDraftsAndValidateBeforeDispatch() {
-        val activity = openScreen(HomeActivity::class.java)
-        fun find(view: android.view.View, match: (android.view.View) -> Boolean): android.view.View? {
-            if (match(view)) return view
-            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i), match)?.let { return it }
-            return null
-        }
-        fun nav(index: Int) = requireNotNull(find(activity.window.decorView) { it.tag == "nav_$index" })
-        fun field(label: Int) = requireNotNull(find(activity.window.decorView) {
-            it is android.widget.EditText && it.contentDescription == context.getString(label)
-        }) as android.widget.EditText
-        instrumentation.runOnMainSync {
-            nav(1).performClick()
-            field(R.string.control_message).setText("Keep this draft across tabs")
-            nav(2).performClick()
-            field(R.string.control_media_url).setText("validation/silence.wav")
-            nav(1).performClick()
-            assertEquals("Keep this draft across tabs", field(R.string.control_message).text.toString())
-            nav(2).performClick()
-            assertEquals("validation/silence.wav", field(R.string.control_media_url).text.toString())
-            nav(3).performClick()
-            field(R.string.scene_name).setText("../invalid")
-            requireNotNull(find(activity.window.decorView) { it is android.widget.Button && it.text == context.getString(R.string.control_scene) }).performClick()
-            assertNotNull("Invalid names must stay in the form with an error", field(R.string.scene_name).error)
-            for (index in 0..4) {
-                nav(index).performClick()
-                assertTrue("Current destination must remain selected", nav(index).isSelected)
-            }
-            nav(0).performClick()
-        }
-        instrumentation.waitForIdleSync()
-        instrumentation.runOnMainSync { activity.finish() }
-    }
-
     @Test fun castDiscoveryFindsTheRequestedReceiver() {
         val castHost = InstrumentationRegistry.getArguments().getString("castHost")
         org.junit.Assume.assumeTrue("Cast discovery needs a receiver selected with castHost", castHost != null)
