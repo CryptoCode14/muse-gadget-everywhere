@@ -254,7 +254,7 @@ object AvatarPip {
         val orb = android.view.View(app).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(app.getColor(R.color.accent), 0xFF7C6CFF.toInt())
+                intArrayOf(app.getColor(R.color.accent), 0xFF7C8CFF.toInt())
             ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
             alpha = 0.92f
         }

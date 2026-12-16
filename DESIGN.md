@@ -1,5 +1,28 @@
 # DESIGN.md — Muse Gadget Everywhere design system
 
+## v8 FOUNDATION (Dec 16 2026 — Westin: white borders = vibe-coded, scrap old UI)
+Law: DESIGN-FOUNDATION.md + skills tv-design-system/m3-tv-design/
+frontend-design-tv/google-tv-native. Core kept (wake/SDK/decoder/
+pairing/commands/latency); ALL old UI/drawables scrapped.
+- Color: bg #0C0E12, surface1 #181C24, surface2 #1F2530, surface3
+  #262D3A, divider-fill #333C4C, text #EEF1F6 NEVER #FFF, secondary
+  #C2CBD8, tertiary #8A97AD, ONE iris accent #5B6CF0/hi #7C8CFF only
+  focus ring/primary/avatar ring/active tab/slider. ZERO borders:
+  tonal step + shadow. Scrims flat, no live blur (2GB TCL).
+- Type: display 40-48, h1 32, h2 24, body 18 floor, caption 14
+  eyebrow only, medium/bold, no thin, no TV shrink below floor.
+- Spacing 4/8/12/16/24/32/48; radius 8 chip/12 button/16 card/20
+  modal/full pill+avatar; overscan safe 48/27dp.
+- Focus: scale 1.06 + 3dp accent ring + surface step + lift 160ms;
+  pressed .98; disabled .38. Focus never reorders views.
+- Motion: page 220 fade+rise, corner 240/300, strip 180, thumbs 220,
+  ring breathing 2.4s, reduced-motion honored.
+- Components: Ui.kt library + GalleryActivity QA screen. Extend
+  system first, then use. Screenshot vs foundation before release.
+- Product spec unchanged from v7 (dashboard avatar main, talk in
+  place voice-only, corner top-left modal, <5s measured).
+
+
 ## v7 (Phase 18, scrap-and-rebuild — Westin verdict Dec 15 22:01)
 - tv.14 HALO reskin REJECTED (same layout). Control-panel app deleted:
   no sidebar, no Display/Media/Scenes/Device pages, no call screen.

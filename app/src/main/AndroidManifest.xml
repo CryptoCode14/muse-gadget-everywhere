@@ -86,6 +86,7 @@
             android:name=".PairActivity"
             android:exported="false" />
         <activity android:name=".OnboardingActivity" android:exported="false" />
+        <activity android:name=".GalleryActivity" android:exported="false" />
         <activity android:name=".ProbeActivity" android:exported="false" />
         <activity android:name=".DisplayActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".VoiceActivity" android:exported="false" />

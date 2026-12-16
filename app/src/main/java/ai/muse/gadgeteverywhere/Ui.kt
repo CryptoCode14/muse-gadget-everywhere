@@ -30,22 +30,22 @@ object Ui {
     /** DESIGN.md radius tokens. Every background, ripple mask, and
      *  outline for a component MUST use the same token, or the focused
      *  state reads as square/clipped on TV (Phase 7 bug). */
-    const val BUTTON_RADIUS_DP = 18
-    const val CARD_RADIUS_DP = 18
-    const val NAV_RADIUS_DP = 12
+    const val BUTTON_RADIUS_DP = 12
+    const val CARD_RADIUS_DP = 16
+    const val NAV_RADIUS_DP = 999
 
-    // DESIGN.md v6 HALO hybrid tokens (body 30px@1080p=15sp, gap 24px=12dp, focus 1.06+6px ring) (Round 1 consolidation): one source for
+    // DESIGN.md v8 FOUNDATION tokens: tonal, zero borders, iris accent, focus 1.06+ring+lift: one source for
     // spacing/type/motion so screens cannot drift apart again.
     const val SPACE_XS = 4; const val SPACE_S = 8; const val SPACE_M = 12
-    const val SPACE_L = 16; const val SPACE_XL = 24; const val SPACE_XXL = 40
-    const val BUTTON_MIN_HEIGHT_DP = 44
-    const val ROW_GAP_DP = 12
-    const val TYPE_CAPTION_SP = 13f   // TV floor, never below
-    const val TYPE_BODY_SP = 15f
-    const val TYPE_BUTTON_SP = 14f
-    const val TYPE_SECTION_SP = 15f
-    const val MOTION_FOCUS_MS = 140L
-    const val MOTION_PAGE_MS = 180L
+    const val SPACE_L = 16; const val SPACE_XL = 24; const val SPACE_XXL = 48
+    const val BUTTON_MIN_HEIGHT_DP = 56
+    const val ROW_GAP_DP = 16
+    const val TYPE_CAPTION_SP = 14f   // eyebrow/caption; body floor 18
+    const val TYPE_BODY_SP = 18f
+    const val TYPE_BUTTON_SP = 18f
+    const val TYPE_SECTION_SP = 24f
+    const val MOTION_FOCUS_MS = 160L
+    const val MOTION_PAGE_MS = 220L
     const val FOCUS_SCALE = 1.06f
 
     /** Respect animator-off / reduced-motion: instant state, no scale. */
@@ -171,8 +171,8 @@ object Ui {
         return LinearLayout(context).apply { noClip()
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.card)
-            val pad = context.dp(16)
-            setPadding(pad, context.dp(12), pad, context.dp(12))
+            val pad = context.dp(20)
+            setPadding(pad, context.dp(16), pad, context.dp(16))
         }
     }
 
@@ -189,7 +189,7 @@ object Ui {
         )
         return TextView(context).apply {
             text = title
-            textSize = if (context.resources.configuration.screenWidthDp >= 840) sizeSp * 0.82f else sizeSp
+            textSize = if (context.resources.configuration.screenWidthDp >= 840) sizeSp else sizeSp
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
     }
@@ -343,9 +343,9 @@ object Ui {
         }
     }
 
-    fun bodyText(context: Context, sizeSp: Float = 15f): TextView {
+    fun bodyText(context: Context, sizeSp: Float = 18f): TextView {
         return TextView(context).apply {
-            textSize = if (context.resources.configuration.screenWidthDp >= 840) sizeSp * 0.85f else sizeSp
+            textSize = if (context.resources.configuration.screenWidthDp >= 840) sizeSp else sizeSp
             setTextColor(context.brand(R.color.ink))
             setLineSpacing(context.dp(4).toFloat(), 1f)
         }

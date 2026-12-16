@@ -97,7 +97,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             Ui.run { noClip() }
         }
         top.addView(TextView(this).apply {
-            text = "Muse"; textSize = 24f
+            text = "Muse"; textSize = 32f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
         })
@@ -107,12 +107,12 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         top.addView(tabSettings, LinearLayout.LayoutParams(-2, dp(46)).apply { marginStart = dp(12) })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         clock = TextView(this).apply {
-            textSize = 20f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 24f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
         }
         top.addView(clock)
         connectionChip = TextView(this).apply {
-            textSize = 13f; maxLines = 1
+            textSize = 14f; maxLines = 1
             setTextColor(getColor(R.color.ink_dim))
             setBackgroundResource(R.drawable.chip)
             setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -152,7 +152,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         orb = View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(getColor(R.color.accent), 0xFF7C6CFF.toInt())
+                intArrayOf(getColor(R.color.accent), 0xFF7C8CFF.toInt())
             ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
         }
         texture = TextureView(this).apply {
@@ -173,31 +173,31 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
                     if (!isFinishing) orb.animate().scaleX(1.05f)
                         .scaleY(1.05f).setDuration(2400).start()
                 }.start() }.start()
-        stage.addView(avatarBox, LinearLayout.LayoutParams(dp(252), dp(252)).apply {
+        stage.addView(avatarBox, LinearLayout.LayoutParams(dp(232), dp(232)).apply {
             topMargin = dp(8)
         })
         headline = TextView(this).apply {
-            text = "Just talk."; textSize = 34f; gravity = Gravity.CENTER
+            text = "Just talk."; textSize = 40f; gravity = Gravity.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
         }
         stage.addView(headline, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
         subline = TextView(this).apply {
             text = "Say “Hey Muse”, or press OK and talk."
-            textSize = 15f; gravity = Gravity.CENTER
+            textSize = 18f; gravity = Gravity.CENTER
             setTextColor(getColor(R.color.ink_dim))
         }
         stage.addView(subline, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         talkButton = Ui.primaryButton(this, "Talk").apply {
             tag = "talk"
-            textSize = 17f
+            textSize = 20f
             setOnClickListener {
                 if (AssistantSession.mode == SessionLogic.Mode.IDLE)
                     AssistantSession.startTalk(this@HomeActivity)
                 else AssistantSession.stop(this@HomeActivity)
             }
         }
-        stage.addView(talkButton, LinearLayout.LayoutParams(dp(220), dp(52)).apply {
+        stage.addView(talkButton, LinearLayout.LayoutParams(dp(240), dp(56)).apply {
             topMargin = dp(18)
         })
         return stage
@@ -211,7 +211,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             setTextColor(getColor(R.color.ink_dim)); letterSpacing = 0.12f
         })
         val value = TextView(this).apply {
-            text = "—"; textSize = 23f
+            text = "—"; textSize = 24f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink)); setPadding(0, dp(6), 0, 0)
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -226,13 +226,13 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             orientation = LinearLayout.VERTICAL; Ui.run { noClip() }
         }
         panel.addView(TextView(this).apply {
-            text = greeting(); textSize = 28f
+            text = greeting(); textSize = 32f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
         })
         panel.addView(TextView(this).apply {
             text = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date())
-            textSize = 15f; setTextColor(getColor(R.color.ink_dim))
+            textSize = 18f; setTextColor(getColor(R.color.ink_dim))
             setPadding(0, dp(4), 0, dp(16))
         })
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; Ui.run { noClip() } }
@@ -259,7 +259,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             "HDMI 1" to { command("tv.inputs", JSONObject().put("action", "switch").put("input", "HDMI1")) },
         ).forEachIndexed { i, (label, act) ->
             actions.addView(Ui.secondaryButton(this, label).apply {
-                textSize = 15f; setOnClickListener { act() }
+                textSize = 18f; setOnClickListener { act() }
             }, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
                 if (i > 0) marginStart = dp(14)
             })
@@ -278,7 +278,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             orientation = LinearLayout.VERTICAL; Ui.run { noClip() }
         }
         panel.addView(TextView(this).apply {
-            text = "Settings"; textSize = 30f
+            text = "Settings"; textSize = 32f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(getColor(R.color.ink)); setPadding(0, 0, 0, dp(14))
         })
@@ -299,13 +299,13 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         rows.forEach { (key, pair) ->
             val (label, act) = pair
             val button = Ui.secondaryButton(this, label).apply {
-                textSize = 15f; gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                textSize = 18f; gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 setPadding(dp(22), 0, dp(22), 0); setOnClickListener { act() }
             }
             settingsButtons[key] = button
             if (settingsFirst == null) settingsFirst = button
             panel.addView(button,
-                LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) })
+                LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(8) })
         }
         panel.addView(TextView(this).apply {
             text = "Muse TV ${Ui.appVersion(this@HomeActivity)} · avatar top-left corner · talk-to-act measured in Diagnostics"
