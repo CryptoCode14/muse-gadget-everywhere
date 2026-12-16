@@ -171,7 +171,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
             tag = "talk"
             textSize = 17f
             setOnClickListener {
-                if (AssistantSession.mode == AssistantSession.Mode.IDLE)
+                if (AssistantSession.mode == SessionLogic.Mode.IDLE)
                     AssistantSession.startTalk(this@HomeActivity)
                 else AssistantSession.stop(this@HomeActivity)
             }
@@ -346,19 +346,19 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         val live = session.callState == "live"
         headline.text = when {
             live -> "I'm here."
-            session.mode != AssistantSession.Mode.IDLE -> "One sec…"
+            session.mode != SessionLogic.Mode.IDLE -> "One sec…"
             else -> "Just talk."
         }
         subline.text = when {
             live -> "Talk — I'll act on it."
-            session.mode != AssistantSession.Mode.IDLE -> "Connecting…"
+            session.mode != SessionLogic.Mode.IDLE -> "Connecting…"
             config.optBoolean("wake_enabled", false) -> "Say “Hey Muse”, or press OK and talk."
             else -> "Press OK and talk. Turn on Hey Muse in Settings."
         }
-        talkButton.text = if (session.mode == AssistantSession.Mode.IDLE) "Talk" else "End"
+        talkButton.text = if (session.mode == SessionLogic.Mode.IDLE) "Talk" else "End"
         avatarBox.background = Ui.ringDrawable(this, when {
             live -> R.color.ok
-            session.mode != AssistantSession.Mode.IDLE -> R.color.accent
+            session.mode != SessionLogic.Mode.IDLE -> R.color.accent
             WakeState.listening -> R.color.accent
             else -> R.color.line
         }, 4)

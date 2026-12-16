@@ -23,10 +23,23 @@ import java.util.concurrent.Executors
  * -> last command executed, exposed in status/health so the <5s
  * talk-to-act budget is measured, not vibes.
  */
-object AssistantSession {
+/** Pure session logic, zero Android deps (unit-tested on JVM). */
+object SessionLogic {
     enum class Mode { IDLE, HOME, CORNER }
+    fun nextMode(current: SessionLogic.Mode, homeVisible: Boolean): SessionLogic.Mode =
+        if (current != SessionLogic.Mode.IDLE) current
+        else if (homeVisible) SessionLogic.Mode.HOME else SessionLogic.Mode.CORNER
+    fun wakeToLiveMs(wakeAt: Long, liveAt: Long): Long =
+        if (wakeAt > 0 && liveAt >= wakeAt) liveAt - wakeAt else -1
+    fun shouldFadeCorner(mode: SessionLogic.Mode, callState: String,
+                         commandDoneAt: Long, now: Long): Boolean =
+        mode == SessionLogic.Mode.CORNER && callState == "live" &&
+            commandDoneAt > 0 && now - commandDoneAt > 6_000
+}
 
-    @Volatile var mode: Mode = Mode.IDLE; private set
+object AssistantSession {
+
+    @Volatile var mode: SessionLogic.Mode = SessionLogic.Mode.IDLE; private set
     @Volatile var callState: String = "idle"; private set
     @Volatile var wakeAtMs: Long = 0; private set
     @Volatile var surfaceAtMs: Long = 0; private set
@@ -43,40 +56,27 @@ object AssistantSession {
     @Volatile private var generation: Int = 0
     @Volatile private var startedAtMs: Long = 0
 
-    /** Pure transition logic, unit-tested (SessionStateTest). */
-    internal fun nextMode(current: Mode, homeVisible: Boolean): Mode =
-        if (current != Mode.IDLE) current
-        else if (homeVisible) Mode.HOME else Mode.CORNER
-
-    internal fun wakeToLiveMs(wakeAt: Long, liveAt: Long): Long =
-        if (wakeAt > 0 && liveAt >= wakeAt) liveAt - wakeAt else -1
-
-    internal fun shouldFadeCorner(mode: Mode, callState: String,
-                                  commandDoneAt: Long, now: Long): Boolean =
-        mode == Mode.CORNER && callState == "live" &&
-            commandDoneAt > 0 && now - commandDoneAt > 6_000
-
     fun homeVisible(): Boolean =
         GadgetApplication.visibleActivity.get() is HomeActivity
 
     /** Wake-word entry: surface first (avatar appears), then join. */
     fun startFromWake(context: Context) {
         wakeAtMs = System.currentTimeMillis()
-        start(context, nextMode(mode, homeVisible()))
+        start(context, SessionLogic.nextMode(mode, homeVisible()))
     }
 
     /** Talk button / assistant button entry. One press, talking. */
     fun startTalk(context: Context) {
-        if (wakeAtMs == 0L || mode == Mode.IDLE)
+        if (wakeAtMs == 0L || mode == SessionLogic.Mode.IDLE)
             wakeAtMs = System.currentTimeMillis()
-        start(context, nextMode(mode, homeVisible()))
+        start(context, SessionLogic.nextMode(mode, homeVisible()))
     }
 
     @Synchronized
-    fun start(context: Context, target: Mode) {
+    fun start(context: Context, target: SessionLogic.Mode) {
         val app = context.applicationContext
-        if (mode != Mode.IDLE) { // already talking; just re-surface
-            if (mode == Mode.CORNER) main.post { AvatarPip.show(app) }
+        if (mode != SessionLogic.Mode.IDLE) { // already talking; just re-surface
+            if (mode == SessionLogic.Mode.CORNER) main.post { AvatarPip.show(app) }
             return
         }
         mode = target; generation++
@@ -87,14 +87,14 @@ object AssistantSession {
         // the call connects, not after. Corner shows the presence
         // orb until live frames replace it (never a hollow circle).
         main.post {
-            if (target == Mode.CORNER) AvatarPip.show(app)
+            if (target == SessionLogic.Mode.CORNER) AvatarPip.show(app)
             surfaceAtMs = System.currentTimeMillis()
         }
-        val idleTimeout = if (target == Mode.CORNER) 14 else 60
+        val idleTimeout = if (target == SessionLogic.Mode.CORNER) 14 else 60
         invoke(app, "voice.call", JSONObject()
             .put("action", "start").put("video", true)
             .put("screen", false)
-            .put("pip", target == Mode.CORNER)
+            .put("pip", target == SessionLogic.Mode.CORNER)
             .put("idle_timeout_s", idleTimeout)) { result ->
             if (result.optBoolean("ok", true) == false) end(app, restartWake = true)
             else poll(app)
@@ -118,7 +118,7 @@ object AssistantSession {
         lastCommand = command; lastCommandMs = tookMs
         lastCommandAtMs = System.currentTimeMillis()
         commandCount++
-        if (mode == Mode.CORNER) {
+        if (mode == SessionLogic.Mode.CORNER) {
             commandDoneAtMs = lastCommandAtMs
             main.post { AvatarPip.showThumbsUp(context.applicationContext) }
         }
@@ -130,7 +130,7 @@ object AssistantSession {
         val gen = generation
         val tick = object : Runnable {
             override fun run() {
-                if (mode == Mode.IDLE || gen != generation) { polling = false; return }
+                if (mode == SessionLogic.Mode.IDLE || gen != generation) { polling = false; return }
                 invoke(app, "voice.call",
                     JSONObject().put("action", "status")) { result ->
                     val state = result.optJSONObject("payload")
@@ -146,7 +146,7 @@ object AssistantSession {
                             now - startedAtMs > 25_000 -> stop(app)
                         state == "idle" || state == "error" ->
                             end(app, restartWake = true)
-                        shouldFadeCorner(mode, state, commandDoneAtMs, now) ->
+                        SessionLogic.shouldFadeCorner(mode, state, commandDoneAtMs, now) ->
                             stop(app) // acted, confirmed, fade out
                         else -> main.postDelayed(this, 400)
                     }
@@ -158,10 +158,10 @@ object AssistantSession {
 
     @Synchronized
     private fun end(app: Context, restartWake: Boolean) {
-        if (mode == Mode.IDLE) return // idempotent
+        if (mode == SessionLogic.Mode.IDLE) return // idempotent
         val was = mode
-        mode = Mode.IDLE; callState = "idle"; polling = false
-        if (was == Mode.CORNER) main.post { AvatarPip.hide(app) }
+        mode = SessionLogic.Mode.IDLE; callState = "idle"; polling = false
+        if (was == SessionLogic.Mode.CORNER) main.post { AvatarPip.hide(app) }
         if (restartWake) main.postDelayed(
             { WakeService.startIfEnabled(app) }, 700)
     }
@@ -186,7 +186,7 @@ object AssistantSession {
         .put("call_state", callState)
         .put("wake_to_surface_ms",
             if (wakeAtMs > 0 && surfaceAtMs >= wakeAtMs) surfaceAtMs - wakeAtMs else -1)
-        .put("wake_to_live_ms", wakeToLiveMs(wakeAtMs, liveAtMs))
+        .put("wake_to_live_ms", SessionLogic.wakeToLiveMs(wakeAtMs, liveAtMs))
         .put("last_command", lastCommand)
         .put("last_command_ms", lastCommandMs)
         .put("command_count", commandCount)
