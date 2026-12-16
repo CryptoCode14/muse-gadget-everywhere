@@ -432,7 +432,7 @@ class HomeActivity : Activity(), TextureView.SurfaceTextureListener {
         if (++tickCount % 4 != 1) return
         AssistantSession.invokeProbe(applicationContext, "tv.health", JSONObject()) { result ->
             if (isFinishing || isDestroyed) return@invokeProbe
-            val p = result.optJSONObject("payload") ?: return@invoke
+            val p = result.optJSONObject("payload") ?: return@invokeProbe
             val freeMb = p.optLong("storage_free_mb")
             statValues["health"]?.text =
                 "${p.optString("network", "—")} · ${freeMb / 1024}GB free"
