@@ -33,6 +33,7 @@ object AvatarRenderer {
     private data class FrameUnit(val bytes: ByteArray, val atMs: Long, val key: Boolean)
     private val unitQueue = java.util.concurrent.ArrayBlockingQueue<FrameUnit>(45)
     private var codec: MediaCodec? = null
+    @Volatile private var attachedSurface: SurfaceTexture? = null
     @Volatile private var running = false
     @Volatile var sourceWidth = 448; private set
     @Volatile var sourceHeight = 768; private set
@@ -93,7 +94,7 @@ object AvatarRenderer {
 
     @Synchronized
     fun attach(surfaceTexture: SurfaceTexture) {
-        detach()
+        detach(); attachedSurface = surfaceTexture
         try {
             surfaceTexture.setDefaultBufferSize(sourceWidth, sourceHeight)
             val format = MediaFormat.createVideoFormat(
@@ -127,8 +128,12 @@ object AvatarRenderer {
         } catch (_: Exception) { codec = null }
     }
 
+    /** Detach only if [surface] still owns the codec: home stage and
+     *  corner overlay must not kill each other's decoder. */
     @Synchronized
-    fun detach() {
+    fun detach(surface: SurfaceTexture? = null) {
+        if (surface != null && attachedSurface !== surface) return
+        attachedSurface = null
         running = false
         try { codec?.stop() } catch (_: Exception) {}
         try { codec?.release() } catch (_: Exception) {}
@@ -199,16 +204,25 @@ object AvatarPip {
     private var view: FrameLayout? = null
     val isShowing: Boolean get() = view != null
 
+    private var badge: android.widget.TextView? = null
+    private var fading: FrameLayout? = null
+
+    /** Corner modal (Phase 18): avatar fades in TOP-LEFT over the
+     *  show, acts, confirms, fades out. Presence orb shows while the
+     *  call joins; live frames replace it. Never an activity, never
+     *  pauses the app underneath. */
     fun show(context: Context): Boolean {
         if (view != null) return true
-        // Never a hollow empty circle over other apps/controls: only
-        // appear once real avatar frames are flowing.
-        if (!AvatarRenderer.hasLiveFrame) return false
+        fading?.let { old ->
+            old.animate().cancel(); fading = null
+            try { (context.applicationContext.getSystemService(Context.WINDOW_SERVICE)
+                as WindowManager).removeView(old) } catch (_: Exception) {}
+        }
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) return false
         val app = context.applicationContext
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val config = AppSettings.read(app)
-        val sizeDp = config.optInt("avatar_corner_size_dp", 132).coerceIn(96, 260)
+        val sizeDp = config.optInt("avatar_corner_size_dp", 150).coerceIn(96, 260)
         val heightDp = sizeDp // circular PiP, portrait center-crop (AvatarCrop)
         val widthDp = sizeDp
         val texture = TextureView(app)
@@ -221,17 +235,28 @@ object AvatarPip {
                 }
                 override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) {}
                 override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
-                    AvatarRenderer.detach(); return true
+                    AvatarRenderer.detach(s); return true
                 }
                 override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
             }
+        val orb = android.view.View(app).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(app.getColor(R.color.accent), 0xFF7C6CFF.toInt())
+            ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
+            alpha = 0.92f
+        }
         val box = FrameLayout(app).apply {
             background = Ui.ringDrawable(app, R.color.accent, 4)
             Ui.run { circularClip() }
             elevation = app.dp(8).toFloat()
+            addView(orb, FrameLayout.LayoutParams(-1, -1))
             addView(texture)
-            setOnClickListener { CallActivity.start(app) }
         }
+        // Orb breathes until frames land, then video covers it.
+        orb.animate().scaleX(1.06f).scaleY(1.06f).setDuration(900)
+            .withEndAction { orb.animate().scaleX(1f).scaleY(1f).setDuration(900).start() }
+            .start()
         val type = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
@@ -240,7 +265,7 @@ object AvatarPip {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            val corner = AppSettings.read(app).optString("avatar_corner", "bottom_right")
+            val corner = AppSettings.read(app).optString("avatar_corner", "top_left")
             gravity = when (corner) {
                 "top_left" -> Gravity.TOP or Gravity.START
                 "top_right" -> Gravity.TOP or Gravity.END
@@ -249,7 +274,7 @@ object AvatarPip {
             }
             // Overscan-safe margin; never over in-app controls (overlay
             // is non-focusable, dpad stays with the app underneath).
-            x = app.dp(28); y = app.dp(28)
+            x = app.dp(36); y = app.dp(36)
         }
         return try {
             box.alpha = 0f
@@ -297,13 +322,52 @@ object AvatarPip {
         }
     }
 
+    /** Thumbs-up confirmation badge on the corner avatar: scale-pop,
+     *  hold, fade. The avatar's "done" without a word spoken. */
+    fun showThumbsUp(context: Context) {
+        val app = context.applicationContext
+        val box = view ?: return
+        stripHandler.post {
+            badge?.let { box.removeView(it) }
+            val size = app.dp(46)
+            val b = android.widget.TextView(app).apply {
+                text = "\uD83D\uDC4D"; textSize = 22f
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(app.getColor(R.color.ok))
+                }
+                layoutParams = FrameLayout.LayoutParams(size, size,
+                    Gravity.BOTTOM or Gravity.END).apply {
+                    marginEnd = app.dp(6); bottomMargin = app.dp(6)
+                }
+                scaleX = 0.4f; scaleY = 0.4f; alpha = 0f
+            }
+            badge = b; box.addView(b)
+            b.animate().alpha(1f).scaleX(1.15f).scaleY(1.15f).setDuration(220)
+                .withEndAction {
+                    b.animate().scaleX(1f).scaleY(1f).setDuration(140)
+                        .withEndAction {
+                            stripHandler.postDelayed({
+                                b.animate().alpha(0f).setDuration(300)
+                                    .withEndAction { box.removeView(b) }.start()
+                            }, 1800)
+                        }.start()
+                }.start()
+        }
+    }
+
     fun hide(context: Context) {
         val box = view ?: return
-        view = null
+        view = null; badge = null; fading = box
         AvatarRenderer.detach()
-        try {
-            (context.applicationContext.getSystemService(Context.WINDOW_SERVICE)
-                as WindowManager).removeView(box)
-        } catch (_: Exception) {}
+        val wm = context.applicationContext
+            .getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        box.animate().alpha(0f).setDuration(350)
+            .withEndAction {
+                if (fading === box) fading = null
+                try { wm.removeView(box) } catch (_: Exception) {}
+            }
+            .start()
     }
 }

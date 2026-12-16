@@ -73,7 +73,7 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
-            android:name=".ControlActivity"
+            android:name=".HomeActivity"
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>
@@ -85,13 +85,11 @@
         <activity
             android:name=".PairActivity"
             android:exported="false" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".OnboardingActivity" android:exported="false" />
         <activity android:name=".ProbeActivity" android:exported="false" />
         <activity android:name=".DisplayActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".VoiceActivity" android:exported="false" />
         <activity android:name=".CameraActivity" android:exported="false" />
-        <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".RecordActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone" />
         <!-- Optional accessibility service: Back/Home/dpad, text entry,
@@ -125,7 +123,7 @@
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"
-            android:targetActivity=".ControlActivity">
+            android:targetActivity=".HomeActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />

@@ -45,6 +45,7 @@ def _snapshot(bridge=None):
             snap["level_rms"] = mic.get("level_rms", 0)
             snap["audio"] = json.loads(str(bridge.callSpeakerStats()))
             snap["video_stats"] = json.loads(str(bridge.callVideoStats()))
+            snap["session"] = json.loads(str(bridge.callSessionStats()))
         except Exception:
             pass
     return snap
@@ -284,9 +285,13 @@ def run_voice_call(bridge, params: dict):
     source = params.get("mic_source") or "auto"
     if source not in ("auto", "remote", "builtin", "bluetooth", "usb"):
         return error("mic_source must be auto, remote, builtin, bluetooth or usb")
+    # Phase 18: a call NEVER opens an activity by default. Home
+    # stage or top-left corner modal only; screen=true is legacy
+    # opt-in. The show underneath keeps playing (ducking focus).
     try:
-        bridge.callScreen(bool(params.get("video", True)))
-        if params.get("pip"):
+        if params.get("screen"):
+            bridge.callScreen(bool(params.get("video", True)))
+        if params.get("pip", not params.get("screen")):
             bridge.callPip(True)
     except Exception:
         pass

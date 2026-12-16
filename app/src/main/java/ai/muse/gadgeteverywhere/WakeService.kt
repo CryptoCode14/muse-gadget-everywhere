@@ -9,16 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.PixelFormat
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.TextView
 import ai.muse.gadgeteverywhere.Ui.dp
 import kotlin.math.sqrt
 
@@ -40,7 +36,6 @@ import kotlin.math.sqrt
 @android.annotation.SuppressLint("MissingPermission", "ForegroundServiceType")
 class WakeService : Service() {
     @Volatile private var running = false
-    private var indicator: TextView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,37 +61,13 @@ class WakeService : Service() {
                 if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 else 0)
         } else startForeground(77, notification)
-        showIndicator()
+        // No listening dot/text overlay (Phase 18): the corner
+        // avatar appearing IS the indicator.
         if (!running) {
             running = true
             Thread({ listenLoop() }, "muse-wake").apply { isDaemon = true; start() }
         }
         return START_STICKY
-    }
-
-    private fun showIndicator() {
-        if (indicator != null || !Settings.canDrawOverlays(this)) return
-        val view = TextView(this).apply {
-            text = "● Muse listening"
-            textSize = 15f
-            setTextColor(getColor(R.color.accent))
-            setBackgroundResource(R.drawable.card_solid)
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-        }
-        val type = if (Build.VERSION.SDK_INT >= 26)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(20); y = dp(16) }
-        try {
-            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(view, params)
-            indicator = view
-        } catch (_: Exception) {}
     }
 
     private fun listenLoop() {
@@ -178,8 +149,9 @@ class WakeService : Service() {
                 WakeDetector.destroy()
                 try { rec.stop() } catch (_: Exception) {}
                 rec.release()
-                AvatarPip.show(this)
-                CallActivity.start(this, autoStart = true)
+                // Corner modal session: avatar fades in top-left,
+                // acts, fades out. No activity, show never pauses.
+                AssistantSession.startFromWake(this)
                 stopSelf()
                 return
             }
@@ -193,11 +165,6 @@ class WakeService : Service() {
 
     override fun onDestroy() {
         running = false
-        indicator?.let {
-            try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) }
-            catch (_: Exception) {}
-        }
-        indicator = null
         super.onDestroy()
     }
 

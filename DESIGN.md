@@ -1,5 +1,24 @@
 # DESIGN.md — Muse Gadget Everywhere design system
 
+## v7 (Phase 18, scrap-and-rebuild — Westin verdict Dec 15 22:01)
+- tv.14 HALO reskin REJECTED (same layout). Control-panel app deleted:
+  no sidebar, no Display/Media/Scenes/Device pages, no call screen.
+- HOME = dashboard. Avatar main centerpiece, always visible (left
+  stage, 232dp circle, state ring). Dashboard right: greeting/date,
+  stat cards (Volume/Watching/Hey Muse/TV health), quick actions.
+  Tabs top: Home | Settings (pairing + settings in Settings tab).
+- Talk: say "Hey Muse" or ONE OK press on Talk (default focus).
+  Answers in place. NO live-call click, NO second click, NO transcript.
+- Hey Muse anywhere: NEVER opens app, NEVER pauses show (ducking
+  focus, setWillPauseWhenDucked=false). Avatar fades in TOP-LEFT
+  corner modal (150dp default), acts, thumbs-up badge + volume strip,
+  fades out after acting. NO listening dot, NO listening text.
+- Talk-to-act <5s budget measured: wake->surface, wake->live,
+  per-command ms in voice.call status + tv.health session block.
+- Lean: scenes/media/display UI ripped; command catalog kept whole.
+- Session law: AssistantSession HOME/CORNER/IDLE; a call never starts
+  an activity (voice.call screen=false default).
+
 ## v6 (Phase 17, HALO hybrid — Westin pick Dec 15)
 - A HALO base: deep navy gradient (#070B14→#12233F, bg_halo), cyan
   #5EC8FF, scrim-glass cards (translucent fill, NO live blur on 2GB TCL).
@@ -134,7 +153,7 @@ Secondary-button surface, 16sp `ink`, `ink_dim` hint = the label,
 visible label above it wired with `labelFor`; hint alone is not a label.
 Validation errors go on the field (`error=`) and focus moves to it.
 
-### Navigation (ControlActivity)
+### Navigation (legacy, superseded by v7)
 Wide (≥840dp): left rail 156dp, icon + label rows, selected = accent
 text/icon on `surface_hi`, focused = 3dp accent ring. Narrow: bottom
 bar, icon over label. Focus order is rail → content, top → bottom.

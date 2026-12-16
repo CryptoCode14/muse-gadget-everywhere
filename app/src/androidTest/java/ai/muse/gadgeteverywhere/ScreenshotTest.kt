@@ -79,25 +79,15 @@ class ScreenshotTest {
                 onboardingDone(false)
             }
         }
-        val pages = listOf(
-            "07-control-home", "08-control-display", "09-control-media",
-            "10-control-scenes", "11-control-device",
-        )
-        pages.forEachIndexed { index, name ->
-            capture(name, ControlActivity::class.java, mapOf("page" to index)) {
-                onboardingDone(true)
-            }
-        }
+        capture("07-home-dashboard", HomeActivity::class.java) { onboardingDone(true) }
         capture("12-pair", PairActivity::class.java)
-        capture("13-settings", SettingsActivity::class.java)
         capture("14-diagnostics", ProbeActivity::class.java)
-        capture("15-call-idle", CallActivity::class.java)
         // Phase 7: focused-button radius + pairing diagnostics/QR states.
         capture("16-pair-diagnostics", PairActivity::class.java)
         capture("17-onboarding-welcome-focus", OnboardingActivity::class.java, mapOf("step" to 0)) {
             onboardingDone(false)
         }
-        capture("18-control-home-focus", ControlActivity::class.java, mapOf("page" to 0)) {
+        capture("18-home-focus", HomeActivity::class.java) {
             onboardingDone(true)
         }
         // Focus proof at TV density: move focus with the d-pad, then shoot.

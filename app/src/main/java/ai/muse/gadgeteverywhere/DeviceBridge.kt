@@ -89,13 +89,13 @@ class DeviceBridge(context: Context) {
     fun callSpeakerWrite(pcm: ByteArray): Int = CallAudio.writeSpeaker(pcm)
     fun callSpeakerFlush(): Int = CallAudio.flushSpeaker()
     fun callSpeakerStop() = CallAudio.stopSpeaker(app)
-    fun callVideoUnit(unit: ByteArray) = CallActivity.pushVideoUnit(unit)
+    fun callVideoUnit(unit: ByteArray) = AvatarRenderer.push(unit)
     fun callVideoStop() { AvatarRenderer.clear(); AvatarPip.hide(app)
         WakeService.startIfEnabled(app) }
     fun callVideoNeedsKeyframe(): Boolean = AvatarRenderer.needsKeyframe
     fun callVideoStats(): String = AvatarRenderer.stats().toString()
     fun callSpeakerStats(): String = CallAudio.speakerStats().toString()
-    fun callScreen(video: Boolean) = CallActivity.start(app, autoStart = false, video = video)
+    fun callScreen(video: Boolean) = HomeActivity.start(app)
     fun callPip(enabled: Boolean): Boolean =
         if (enabled) AvatarPip.show(app) else { AvatarPip.hide(app); true }
     fun nativeLibraryDir(): String = remote.nativeLibraryDir()
@@ -134,7 +134,21 @@ class DeviceBridge(context: Context) {
             .apply { request?.let { putExtra("request", it.toString()) } })
     }
 
-    fun invoke(command: String, paramsJson: String): String = try {
+    fun callSessionStats(): String = AssistantSession.status().toString()
+
+    fun invoke(command: String, paramsJson: String): String {
+        val startedMs = System.currentTimeMillis()
+        val out = invokeTimed(command, paramsJson)
+        // Talk-to-act latency + corner thumbs-up confirmation.
+        // Status polls are not commands the user asked for.
+        val action = try { JSONObject(paramsJson).optString("action") } catch (_: Exception) { "" }
+        if (action != "status" && action != "get" && command != "voice.call")
+            AssistantSession.onCommandExecuted(
+                app, command, System.currentTimeMillis() - startedMs)
+        return out
+    }
+
+    private fun invokeTimed(command: String, paramsJson: String): String = try {
         val params = JSONObject(paramsJson)
         val payload = when (command) {
             "cast.discover" -> CastDiscovery.discover(app)

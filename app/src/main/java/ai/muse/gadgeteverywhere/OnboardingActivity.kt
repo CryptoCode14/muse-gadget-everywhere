@@ -365,7 +365,7 @@ class OnboardingActivity : Activity() {
         val config: JSONObject = AppSettings.read(this)
         config.put("onboarding_done", true)
         try { AppSettings.write(this, config) } catch (_: Exception) { /* wizard reopens next launch */ }
-        startActivity(Intent(this, ControlActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         finish()
     }
 

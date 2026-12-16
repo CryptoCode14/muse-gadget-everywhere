@@ -190,7 +190,7 @@ class PairActivity : Activity() {
     private fun controlsButton(): Button = Ui.primaryButton(this, getString(R.string.pair_start_controls)).apply {
         setOnClickListener {
             GadgetService.start(this@PairActivity)
-            startActivity(android.content.Intent(this@PairActivity, ControlActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            startActivity(android.content.Intent(this@PairActivity, HomeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
             finish()
         }
     }

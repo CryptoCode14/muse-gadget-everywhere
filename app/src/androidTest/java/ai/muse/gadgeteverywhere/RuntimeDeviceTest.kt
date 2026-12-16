@@ -57,7 +57,7 @@ class RuntimeDeviceTest {
             Python.getInstance().getModule("builtins").callAttr("exec",
                 "from musegadget.service import Service\nasync def _local_test_run(self):\n    await self._stop.wait()\nService.run = _local_test_run", Python.getInstance().getModule("builtins").callAttr("dict"))
         }
-        openScreen(ControlActivity::class.java)
+        openScreen(HomeActivity::class.java)
         instrumentation.waitForIdleSync()
         eventually { GadgetApplication.visibleActivity.get() != null }
         instrumentation.runOnMainSync { GadgetService.start(context) }
@@ -102,7 +102,7 @@ class RuntimeDeviceTest {
         good("screen.show", JSONObject().put("title", "Muse verification").put("text", "Chromecast / Android native runtime").put("ttl_s", 30))
         eventually { good("screen.status").optString("state") == "rendered" }
         good("screen.clear")
-        openScreen(ControlActivity::class.java)
+        openScreen(HomeActivity::class.java)
 
         // A real decodable offline audio stream verifies ExoPlayer and packaged codecs.
         val workspace = File(context.filesDir, "workspace/validation").apply { mkdirs() }
@@ -148,12 +148,12 @@ class RuntimeDeviceTest {
         good("events.emit", JSONObject().put("type", "validation.complete").put("notify", false))
         assertTrue(good("events.list").getJSONArray("events").length() > 0)
         good("screen.clear")
-        val screens = mutableListOf<Class<out android.app.Activity>>(ControlActivity::class.java, SettingsActivity::class.java)
+        val screens = mutableListOf<Class<out android.app.Activity>>(HomeActivity::class.java, ProbeActivity::class.java)
         if (Startup.missingBlePermissions(context).isEmpty()) screens.add(PairActivity::class.java)
         for (screenClass in screens) {
             val screen = openScreen(screenClass)
             instrumentation.waitForIdleSync()
-            if (screenClass == ControlActivity::class.java) {
+            if (screenClass == HomeActivity::class.java) {
                 instrumentation.uiAutomation.takeScreenshot()?.let { shot ->
                     File(workspace, "controls.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     shot.recycle()
@@ -197,7 +197,7 @@ class RuntimeDeviceTest {
     }
 
     @Test fun controlsKeepDraftsAndValidateBeforeDispatch() {
-        val activity = openScreen(ControlActivity::class.java)
+        val activity = openScreen(HomeActivity::class.java)
         fun find(view: android.view.View, match: (android.view.View) -> Boolean): android.view.View? {
             if (match(view)) return view
             if (view is android.view.ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i), match)?.let { return it }

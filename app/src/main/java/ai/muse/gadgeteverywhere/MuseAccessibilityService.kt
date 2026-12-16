@@ -58,7 +58,7 @@ class MuseAccessibilityService : AccessibilityService() {
         if (isAssistant && event.action == KeyEvent.ACTION_DOWN &&
             AppSettings.read(this).optBoolean("assistant_button_call", false)
         ) {
-            CallActivity.start(this, autoStart = true)
+            AssistantSession.startTalk(this)
             return true
         }
         return false

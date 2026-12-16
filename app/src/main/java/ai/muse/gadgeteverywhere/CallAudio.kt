@@ -217,8 +217,9 @@ object CallAudio {
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         if (Build.VERSION.SDK_INT >= 26) {
+            // Duck, never pause the show (Phase 18 corner modal).
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(attrs).build()
+                .setAudioAttributes(attrs).setWillPauseWhenDucked(false).build()
             focusRequest = request
             audio.requestAudioFocus(request)
         }

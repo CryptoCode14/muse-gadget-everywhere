@@ -148,7 +148,7 @@ class GadgetService : Service() {
             "stopped", "stopping" -> R.string.service_stopped
             else -> R.string.service_connecting
         }
-        val pending = PendingIntent.getActivity(this, 0, Intent(this, ControlActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pending = PendingIntent.getActivity(this, 0, Intent(this, HomeActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return builder.setContentTitle(title).setContentText(getString(label)).setContentIntent(pending)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setOngoing(true).build()
     }

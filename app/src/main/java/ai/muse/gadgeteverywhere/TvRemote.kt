@@ -72,7 +72,7 @@ class TvRemote(private val context: Context) {
                 }
                 val next = if (targetRaw > cur) cur + 1 else cur - 1
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, next,
-                    AudioManager.FLAG_SHOW_UI)
+                    0)
                 volumeFade = this
                 handler.postDelayed(this, 60)
             }
@@ -108,7 +108,7 @@ class TvRemote(private val context: Context) {
                 val steps = params.optInt("steps", 1).coerceIn(1, 20)
                 val dir = if (action == "up") AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
                 repeat(steps) {
-                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0)
                 }
             }
             "set" -> {
@@ -117,7 +117,7 @@ class TvRemote(private val context: Context) {
                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val raw = Math.round(level * max / 100.0).toInt().coerceIn(0, max)
                 if (params.optBoolean("instant", false)) {
-                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, raw, AudioManager.FLAG_SHOW_UI)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, raw, 0)
                 } else fadeVolumeTo(raw)
             }
             "mute" -> fadeVolumeTo(0, thenMute = true)
@@ -170,7 +170,7 @@ class TvRemote(private val context: Context) {
                 lock.acquire(3000)
                 try {
                     context.startActivity(
-                        Intent(context, ControlActivity::class.java)
+                        Intent(context, HomeActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     )
                 } catch (_: Exception) {
@@ -746,7 +746,7 @@ class TvRemote(private val context: Context) {
                 "sdk_hey_muse" -> "true SDK Hey Muse detector (ExecuTorch ESP-NN, embedded model)"
                 "custom_model" -> "true SDK detector with custom phrase model from the model slot"
                 "vad_trigger" -> "native wake library unavailable on this build/ABI; " +
-                    "sustained-speech VAD fallback with visible indicator"
+                    "sustained-speech VAD fallback"
                 else -> "train a model for this phrase (docs/WAKE-PHRASE.md) and place it in the model slot"
             },
             "sensitivity" to WakeDetector.sensitivityName(sensitivity),
@@ -760,7 +760,8 @@ class TvRemote(private val context: Context) {
             "mic_rms" to WakeState.micRms,
             "last_error" to WakeState.lastError,
             "model_slot" to "files/wake/model.pte",
-            "note" to "always-listening runs only with the on-TV opt-in and visible indicator",
+            "note" to "always-listening runs only with the on-TV opt-in; corner avatar is the indicator",
+            "session" to AssistantSession.status(),
         )
     }
 
@@ -793,6 +794,7 @@ class TvRemote(private val context: Context) {
                 ),
             "grants" to settings(JSONObject().put("action", "grants")),
             "app_version" to Ui.appVersion(context),
+            "session" to AssistantSession.status(),
             "android_release" to Build.VERSION.RELEASE,
             "device_model" to Build.MODEL,
         )

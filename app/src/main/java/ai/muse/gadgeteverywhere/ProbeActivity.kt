@@ -37,7 +37,7 @@ class ProbeActivity : Activity() {
         content.addView(Ui.twoToneTitle(this, getString(R.string.diagnostics), "", 28f))
         content.addView(Ui.bodyText(this, 15f).apply { text = getString(R.string.diagnostics_intro) })
         content.addView(Ui.primaryButton(this, getString(R.string.probe_controls)).apply {
-            setOnClickListener { startActivity(Intent(this@ProbeActivity, ControlActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@ProbeActivity, HomeActivity::class.java)) }
         })
         content.addView(actionsRow())
         content.addView(setupRow())

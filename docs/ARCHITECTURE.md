@@ -25,7 +25,8 @@ Pairing and cloud transport run through the unchanged SDK. `GadgetService` owns 
 
 | Concern | Entry point |
 | --- | --- |
-| Task UI, drafts and navigation | [ControlActivity.kt](../app/src/main/java/ai/muse/gadgeteverywhere/ControlActivity.kt) |
+| Dashboard home, tabs, talk | [HomeActivity.kt](../app/src/main/java/ai/muse/gadgeteverywhere/HomeActivity.kt) |
+| Session state machine HOME/CORNER/IDLE + latency | [AssistantSession.kt](../app/src/main/java/ai/muse/gadgeteverywhere/AssistantSession.kt) |
 | Android service and lifecycle | [GadgetService.kt](../app/src/main/java/ai/muse/gadgeteverywhere/GadgetService.kt) |
 | Shared local command entry | [LocalClient.kt](../app/src/main/java/ai/muse/gadgeteverywhere/LocalClient.kt), [service.py](../app/src/main/python/androidtv/service.py) |
 | Catalog and validation | [commands.py](../app/src/main/python/androidtv/commands.py), [runtime.py](../app/src/main/python/androidtv/runtime.py) |
