@@ -21,6 +21,7 @@ import threading
 import time
 
 _lock = threading.Lock()
+_start_lock = threading.Lock()
 _state = {"state": "idle", "detail": "", "started_at": None, "video": False,
           "mic": None, "reason": None, "wake_word": "sdk_hey_muse_via_tv_wake",
           "transcript": "", "transcript_done": "", "working": False}
@@ -46,8 +47,8 @@ def _snapshot(bridge=None):
             snap["audio"] = json.loads(str(bridge.callSpeakerStats()))
             snap["video_stats"] = json.loads(str(bridge.callVideoStats()))
             snap["session"] = json.loads(str(bridge.callSessionStats()))
-        except Exception:
-            pass
+        except Exception as exc:
+            snap["bridge_error"] = type(exc).__name__
     return snap
 
 
@@ -188,7 +189,7 @@ async def _run_call(bridge, params):
     options = dict(
         device_id=node_id,
         half_duplex=not bool(params.get("full_duplex", False)),
-        idle_timeout=float(params.get("idle_timeout_s", 60)),
+        idle_timeout=min(300.0, max(5.0, float(params.get("idle_timeout_s", 60)))),
         overall_timeout=1800,
     )
     if video is None:
@@ -272,12 +273,26 @@ def run_voice_call(bridge, params: dict):
     if action == "stop":
         with _lock:
             loop, task = _loop, _task
-        if loop is not None and task is not None:
-            loop.call_soon_threadsafe(task.cancel)
+        if loop is not None and task is not None and not loop.is_closed():
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:
+                return ok({"status": "confirmed", "state": "idle"})
             return ok({"status": "dispatched", "state": "stopping"})
         return ok({"status": "confirmed", "state": "idle"})
     if action != "start":
         return error(f"unknown voice.call action: {action!r}")
+    if not _start_lock.acquire(blocking=False):
+        return ok({"status": "confirmed", **_snapshot(bridge)})
+    try:
+        return _start_locked(bridge, params)
+    finally:
+        _start_lock.release()
+
+
+def _start_locked(bridge, params):
+    from musegadget.executor import error, ok
+    global _thread, _bridge
     with _lock:
         alive = _thread is not None and _thread.is_alive()
     if alive:

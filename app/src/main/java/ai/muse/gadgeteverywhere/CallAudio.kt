@@ -254,6 +254,7 @@ object CallAudio {
         android.os.Process.setThreadPriority(
             android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
         var primed = false
+        var lastFrame: ByteArray? = null
         while (this.track === track) {
             // Prime ~160ms before first write so jitter doesn't starve
             // the track; re-prime after any underrun (PLC silence).
@@ -268,12 +269,26 @@ object CallAudio {
             if (frame == null) {
                 if (this.track === track) {
                     underruns++; plcFrames++
-                    val silence = ByteArray(FRAME_SAMPLES * 2)
-                    try { track.write(silence, 0, silence.size) } catch (_: Exception) {}
+                    // PLC: attenuated last-frame repeat beats harsh
+                    // digital-silence gaps on packet loss.
+                    val plc = lastFrame?.let { prev ->
+                        val out = ByteArray(prev.size)
+                        var i = 0
+                        while (i + 1 < prev.size) {
+                            val v = ((prev[i + 1].toInt() shl 8) or
+                                (prev[i].toInt() and 0xFF)) / 2
+                            out[i] = (v and 0xFF).toByte()
+                            out[i + 1] = ((v shr 8) and 0xFF).toByte()
+                            i += 2
+                        }
+                        out
+                    } ?: ByteArray(FRAME_SAMPLES * 2)
+                    try { track.write(plc, 0, plc.size) } catch (_: Exception) {}
                     primed = false
                 }
                 continue
             }
+            lastFrame = frame
             var written = 0
             while (written < frame.size && this.track === track) {
                 val n = try { track.write(frame, written, frame.size - written) }
