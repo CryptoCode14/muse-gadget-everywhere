@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HALO v6: deep navy gradient, scrim-glass (no live blur on 2GB TCL). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:startColor="#12233F" android:centerColor="#0B1626" android:endColor="#070B14" android:angle="270" />
+</shape>

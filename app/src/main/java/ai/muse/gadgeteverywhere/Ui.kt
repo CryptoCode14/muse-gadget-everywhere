@@ -30,11 +30,11 @@ object Ui {
     /** DESIGN.md radius tokens. Every background, ripple mask, and
      *  outline for a component MUST use the same token, or the focused
      *  state reads as square/clipped on TV (Phase 7 bug). */
-    const val BUTTON_RADIUS_DP = 14
-    const val CARD_RADIUS_DP = 16
+    const val BUTTON_RADIUS_DP = 18
+    const val CARD_RADIUS_DP = 18
     const val NAV_RADIUS_DP = 12
 
-    // DESIGN.md v4 tokens (Round 1 consolidation): one source for
+    // DESIGN.md v6 HALO hybrid tokens (body 30px@1080p=15sp, gap 24px=12dp, focus 1.06+6px ring) (Round 1 consolidation): one source for
     // spacing/type/motion so screens cannot drift apart again.
     const val SPACE_XS = 4; const val SPACE_S = 8; const val SPACE_M = 12
     const val SPACE_L = 16; const val SPACE_XL = 24; const val SPACE_XXL = 40
@@ -46,7 +46,7 @@ object Ui {
     const val TYPE_SECTION_SP = 15f
     const val MOTION_FOCUS_MS = 140L
     const val MOTION_PAGE_MS = 180L
-    const val FOCUS_SCALE = 1.04f
+    const val FOCUS_SCALE = 1.06f
 
     /** Respect animator-off / reduced-motion: instant state, no scale. */
     fun motionEnabled(context: Context): Boolean = try {
@@ -153,7 +153,7 @@ object Ui {
     }
 
     /** State ring drawable: transparent fill, colored stroke. */
-    fun ringDrawable(context: Context, colorRes: Int, strokeDp: Int = 3): GradientDrawable =
+    fun ringDrawable(context: Context, colorRes: Int, strokeDp: Int = 4): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(0x00000000)
@@ -381,7 +381,7 @@ object Ui {
         }
         val scroll = android.widget.ScrollView(context).apply {
             noClip()
-            setBackgroundColor(context.brand(R.color.bg))
+            setBackgroundResource(R.drawable.bg_halo)
             addView(center)
         }
         // Short screens (pair) sit centered instead of hugging the top;

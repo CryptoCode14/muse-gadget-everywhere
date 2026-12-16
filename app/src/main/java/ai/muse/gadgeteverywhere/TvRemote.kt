@@ -100,6 +100,7 @@ class TvRemote(private val context: Context) {
     }
 
     fun volume(params: JSONObject): JSONObject {
+        val beforeRaw = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         val action = params.optString("action", "get")
         when (action) {
             "get" -> return result("confirmed", "volume" to volumeState())
@@ -130,7 +131,9 @@ class TvRemote(private val context: Context) {
             }
             else -> throw IllegalArgumentException("unknown volume action: $action")
         }
-        return result("confirmed", "action" to action, "volume" to volumeState())
+        val after = volumeState()
+        AvatarPip.showVolumeStrip(context, beforeRaw, after.optInt("raw", beforeRaw))
+        return result("confirmed", "action" to action, "volume" to after)
     }
 
     // ---- power ------------------------------------------------------------

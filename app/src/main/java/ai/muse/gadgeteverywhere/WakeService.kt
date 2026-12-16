@@ -78,10 +78,10 @@ class WakeService : Service() {
         if (indicator != null || !Settings.canDrawOverlays(this)) return
         val view = TextView(this).apply {
             text = "● Muse listening"
-            textSize = 13f
+            textSize = 15f
             setTextColor(getColor(R.color.accent))
             setBackgroundResource(R.drawable.card)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(18), dp(10), dp(18), dp(10))
         }
         val type = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

@@ -69,7 +69,7 @@ class ControlActivity : Activity() {
         val wide = resources.configuration.screenWidthDp >= 840
         val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.bg))
+            setBackgroundResource(R.drawable.bg_halo)
             setPadding(dp(if (wide) 32 else 16), dp(if (wide) 20 else 8), dp(if (wide) 32 else 16), dp(if (wide) 20 else 8))
         }
         val sidebar = LinearLayout(this).apply { Ui.run { noClip() }; orientation = LinearLayout.VERTICAL }
@@ -137,7 +137,7 @@ class ControlActivity : Activity() {
         }
         val insetFrame = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
             fitsSystemWindows = true
-            setBackgroundColor(getColor(R.color.bg))
+            setBackgroundResource(R.drawable.bg_halo)
             addView(root, android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         setContentView(insetFrame)
@@ -201,8 +201,8 @@ class ControlActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 gravity = Gravity.CENTER_HORIZONTAL } })
         val avatar = android.widget.FrameLayout(this).apply { Ui.run { noClip() }
-            background = Ui.ringDrawable(this@ControlActivity, R.color.accent)
-            layoutParams = LinearLayout.LayoutParams(dp(240), dp(240)).apply {
+            background = Ui.ringDrawable(this@ControlActivity, R.color.accent, 4)
+            layoutParams = LinearLayout.LayoutParams(dp(290), dp(290)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8); bottomMargin = dp(12)
             }
             addView(Ui.bodyText(this@ControlActivity, 44f).apply {
@@ -212,7 +212,7 @@ class ControlActivity : Activity() {
             })
         }
         content.addView(avatar)
-        homeState = Ui.bodyText(this, 20f).also {
+        homeState = Ui.bodyText(this, 36f).also {
             it.gravity = Gravity.CENTER_HORIZONTAL; content.addView(it)
         }
         homeHelp = text(R.string.home_voice_help).also {

@@ -1,5 +1,18 @@
 # DESIGN.md — Muse Gadget Everywhere design system
 
+## v6 (Phase 17, HALO hybrid — Westin pick Dec 15)
+- A HALO base: deep navy gradient (#070B14→#12233F, bg_halo), cyan
+  #5EC8FF, scrim-glass cards (translucent fill, NO live blur on 2GB TCL).
+- B grafts: row-focus system (focus 1.06 + 3dp/6px accent ring),
+  single bottom volume confirmation strip over shows ("Volume 14 → 9").
+- C grafts: dimmed no-bloom text (#A9BCD4), honest empty copy.
+- Locks @1080p/320dpi (1dp=2px): body 30px=15sp, hero 64-76px,
+  avatar 580px=290dp stage / 264px=132dp corner, state ring 8px=4dp,
+  min gap 24px=12dp, safe box 1728x972, radius 18dp.
+- All 9 screens: home stage, call+transcript, corner+strip, settings,
+  onboarding QR, scenes, diagnostics, wake sheet, error/empty.
+- tv.13 pipeline/wake law below remains in force unchanged.
+
 ## v5 (Phase 16, brand-new stage)
 - The avatar IS the app: home = stage (wake chip, big avatar, state,
   live transcript, one Talk action). Rail/pages are secondary.

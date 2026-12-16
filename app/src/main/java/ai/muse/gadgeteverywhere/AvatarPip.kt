@@ -208,7 +208,7 @@ object AvatarPip {
         val app = context.applicationContext
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val config = AppSettings.read(app)
-        val sizeDp = config.optInt("avatar_corner_size_dp", 168).coerceIn(96, 260)
+        val sizeDp = config.optInt("avatar_corner_size_dp", 132).coerceIn(96, 260)
         val heightDp = sizeDp // circular PiP, portrait center-crop (AvatarCrop)
         val widthDp = sizeDp
         val texture = TextureView(app)
@@ -226,7 +226,7 @@ object AvatarPip {
                 override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
             }
         val box = FrameLayout(app).apply {
-            background = Ui.ringDrawable(app, R.color.accent)
+            background = Ui.ringDrawable(app, R.color.accent, 4)
             Ui.run { circularClip() }
             elevation = app.dp(8).toFloat()
             addView(texture)
@@ -257,6 +257,43 @@ object AvatarPip {
             box.animate().alpha(1f).setDuration(300).start()
             true
         } catch (_: Exception) { false }
+    }
+
+    private var strip: android.widget.TextView? = null
+    private val stripHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** HALO hybrid (BROADCAST graft): single bottom confirmation strip
+     *  over the show — "Volume 14 → 9" — show never taken over.
+     *  Non-focusable, auto-hides, honest readback values only. */
+    fun showVolumeStrip(context: Context, from: Int, to: Int) {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) return
+        val app = context.applicationContext
+        stripHandler.post {
+            val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            strip?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            val view = android.widget.TextView(app).apply {
+                text = "Volume $from \u2192 $to"
+                textSize = 17f
+                setTextColor(app.getColor(R.color.ink))
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.card)
+                setPadding(app.dp(24), app.dp(12), app.dp(24), app.dp(12))
+            }
+            val type = if (Build.VERSION.SDK_INT >= 26)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+            val params = WindowManager.LayoutParams(
+                app.dp(360), WindowManager.LayoutParams.WRAP_CONTENT, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
+            ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = app.dp(48) }
+            try {
+                wm.addView(view, params); strip = view
+                stripHandler.postDelayed({
+                    if (strip === view) { strip = null
+                        try { wm.removeView(view) } catch (_: Exception) {} }
+                }, 2600)
+            } catch (_: Exception) {}
+        }
     }
 
     fun hide(context: Context) {

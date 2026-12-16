@@ -58,7 +58,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         current = this
         val root = LinearLayout(this).apply { Ui.run { noClip() };
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.bg))
+            setBackgroundResource(R.drawable.bg_halo)
             setPadding(dp(40), dp(24), dp(40), dp(24))
         }
         root.addView(Ui.twoToneTitle(this, getString(R.string.call_title), "", 28f))
@@ -69,7 +69,7 @@ class CallActivity : Activity(), TextureView.SurfaceTextureListener {
         root.addView(status)
         avatarBox = android.widget.FrameLayout(this).apply { Ui.run { noClip() };
             // DESIGN.md v2: circular avatar, state ring, no rectangular box.
-            background = Ui.ringDrawable(this@CallActivity, R.color.accent)
+            background = Ui.ringDrawable(this@CallActivity, R.color.accent, 4)
             layoutParams = avatarParams()
         }
         // Resize to the decoded format's true aspect when it arrives:

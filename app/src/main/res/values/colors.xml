@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Brand world: near-black stage, brand-blue accent, traffic-light status.
-     Must stay in sync with the banner / social preview (#6EB4FF). -->
+<!-- Brand world: HALO hybrid v6: deep navy glass, cyan accent, traffic-light status.
+     Must stay in sync with the banner / social preview (#5EC8FF). -->
 <resources>
-    <color name="bg">#101014</color>
-    <color name="surface">#1B1D24</color>
-    <color name="surface_hi">#262932</color>
-    <color name="line">#2C2F3A</color>
-    <color name="accent">#6EB4FF</color>
-    <color name="accent_ink">#0A1626</color>
-    <color name="ink">#F2F3F5</color>
-    <color name="ink_dim">#9BA0AE</color>
-    <color name="ink_faint">#9BA0AE</color>
+    <color name="bg">#070B14</color>
+    <color name="surface">#16233A</color>
+    <color name="surface_hi">#1E3050</color>
+    <color name="line">#2A3F63</color>
+    <color name="accent">#5EC8FF</color>
+    <color name="accent_ink">#071018</color>
+    <color name="ink">#F2F6FC</color>
+    <color name="ink_dim">#A9BCD4</color>
+    <color name="ink_faint">#A9BCD4</color>
     <color name="ok">#4ADE80</color>
     <color name="warn">#FBBF24</color>
     <color name="bad">#F87171</color>
